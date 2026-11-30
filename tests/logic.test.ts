@@ -250,9 +250,10 @@ describe("현지어 검색어 검사", () => {
     expect(looksLocal("meilleurs restaurants Paris", "FR")).toBe(true);
     expect(looksLocal("", "FR")).toBe(false);
   });
-  it("러시아·벨라루스는 Yandex, 나머지는 현지어 웹 검색", () => {
-    expect(portalLabel("RU", true)).toContain("Yandex");
-    expect(portalLabel("BY", true)).toContain("Yandex");
-    expect(portalLabel("FR", true)).toContain("프랑스어");
+  it("가장 많이 쓰는 검색엔진: 러시아는 Yandex, 벨라루스·체코·프랑스는 그 나라 Google", () => {
+    expect(portalLabel("RU", true)).toBe("Yandex(yandex.ru) · 러시아어");
+    expect(portalLabel("BY", true)).toBe("Google 벨라루스(google.by) · 러시아어");
+    expect(portalLabel("CZ", true)).toBe("Google 체코(google.cz) · 체코어");
+    expect(portalLabel("FR", true)).toBe("Google 프랑스(google.fr) · 프랑스어");
   });
 });

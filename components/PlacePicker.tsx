@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
 import { findInCity, osmHotels } from "@/lib/client/osm-places";
+import { localInfo } from "@/lib/local-search";
 import { fmtKoDate } from "@/lib/dates";
 import { distanceKm } from "@/lib/geo";
 import { fetchRestaurants } from "@/lib/osm";
@@ -333,7 +334,8 @@ export default function PlacePicker(props: {
           ) : null}
           {tab === "local-food" || tab === "local-sight" ? (
             <p className="small muted">
-              {city.country === "RU" || city.country === "BY" ? "러시아어로 Yandex에서" : "그 나라 말로, 그 나라 검색 결과를 우선해서"} 검색해요. 현지 사람들이 실제로 보는 글에서 이름이 확인된 곳만, 지도에서 위치를 확인한 뒤 보여줘요.
+              그 나라 사람들이 가장 많이 쓰는 검색엔진(러시아는 Yandex, 그 외 유럽은 그 나라 Google)에서 현지어로 검색해요.
+              {localInfo(city.country)?.share ? ` ${localInfo(city.country)!.countryKo} 검색 점유율: ${localInfo(city.country)!.share}, StatCounter.` : ""} 현지 사람들이 실제로 보는 글에서 이름이 확인된 곳만, 지도에서 위치를 확인한 뒤 보여줘요.
               <AiTag demo={props.demo} />
             </p>
           ) : null}
