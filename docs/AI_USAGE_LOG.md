@@ -30,3 +30,16 @@ AI를 일부러 쓰지 않은 곳: 비자·체류일·여행금지 판정(`lib/e
 - `npm test` 16개 테스트 통과 (체류일 배분, 여행금지 차단, 노선표 직항/운휴, 운행 사례 매칭, 별도 발권 최저가, 운행 중단 제외, 쉥겐·러시아 체류일, 러시아–벨라루스 경고)
 - `next build` 성공, 데모 모드 화면 동작 확인
 - 개발 환경에서 외부 API(Gemini·Tavily·SerpApi·Travelpayouts·외교부·OpenStreetMap)는 호출해 보지 못함 → 팀이 키를 넣고 확인 필요
+
+## 3. 2026-11-22 ~ 11-30 추가 기록
+
+| 날짜 | 도구 | 한 일 | AI가 작성한 부분 | 사람이 한 일 |
+|---|---|---|---|---|
+| 11-30 | Claude | 비교 실험(운행 판정 방식, 일정 생성 모델), 보고서·발표 자료·시연 영상 제작 | 실험 코드(lib/server/eval.ts), 정답 세트 정리, 문서 초안, 녹화 스크립트 | 실험 설계 확인, 팀원 정보·테스트 인원 기입 |
+| 11-30 | Claude | 현지 1위 검색엔진 검색(러시아 Yandex, 그 외 그 나라 Google), 속도·안정성 개선 | lib/local-search.ts, lib/server/local-search.ts, 재시도·휴관일 코드 교체 | "그 나라 사람들이 가장 많이 쓰는 검색엔진" 요구, 검색어·속도 문제 발견 |
+| 11-26 | Claude | Groq 예비 AI | lib/server/gemini.ts | Groq 키 발급·Vercel 등록 |
+| 11-22 | Claude | 숙소·식당·명소 고르기, 스페셜 픽, 일차별 상세 일정, 별도 발권 조건, 중국 경유 | components/PlacePicker.tsx, lib/server/picks.ts, lib/server/hotels.ts, lib/transit.ts 등 | 외부 피드백 수집, 개선 요구 |
+
+### 비교 실험 결과 (experiments/ 폴더에 원자료)
+- 운행 판정 11구간: AI 단독 6/11, 영어 검색+AI 10/11, 영어+현지 1위 검색엔진+AI 10/11
+- 일정 생성 모델 비교: 보고서 6장 참고

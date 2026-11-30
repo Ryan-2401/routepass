@@ -1,0 +1,13 @@
+[
+ {"id":"allegro","from":"헬싱키","to":"상트페테르부르크","mode":"train","description":"헬싱키–상트페테르부르크 고속열차","operatorHint":"Allegro (VR)","localQuery":"Allegro juna Helsinki Pietari","expected":"suspended"},
+ {"id":"tallinn-pskov","from":"탈린","to":"상트페테르부르크","mode":"bus","description":"탈린–프스코프 버스 후 프스코프–상트페테르부르크 버스 환승","operatorHint":"Baltic Shuttle route 950","localQuery":"buss Tallinn Pihkva","expected":"suspended"},
+ {"id":"tallinn-spb-narva","from":"탈린","to":"상트페테르부르크","mode":"bus","description":"나르바–이반고로드 국경 도보 통과 버스","operatorHint":"Baltic Shuttle","localQuery":"buss Tallinn Peterburi Narva","expected":"conditional"},
+ {"id":"riga-moscow","from":"리가","to":"모스크바","mode":"train","description":"리가–모스크바 야간열차","operatorHint":"Latvian Railways / RZD","localQuery":"vilciens Rīga Maskava","expected":"suspended"},
+ {"id":"vilnius-minsk","from":"빌뉴스","to":"민스크","mode":"train","description":"빌뉴스–민스크 국제열차","operatorHint":"LTG Link","localQuery":"traukinys Vilnius Minskas","expected":"suspended"},
+ {"id":"berlin-moscow","from":"베를린","to":"모스크바","mode":"train","description":"베를린–모스크바 직통 야간열차","operatorHint":"RZD Strizh","localQuery":"Zug Berlin Moskau","expected":"suspended"},
+ {"id":"tallinn-moscow","from":"탈린","to":"모스크바","mode":"train","description":"탈린–모스크바 야간열차","operatorHint":"GoRail","localQuery":"rong Tallinn Moskva","expected":"suspended"},
+ {"id":"moscow-minsk","from":"모스크바","to":"민스크","mode":"train","description":"모스크바–민스크 열차","operatorHint":"RZD / Belarusian Railways (Lastochka)","localQuery":"поезд Москва Минск","expected":"operating"},
+ {"id":"minsk-spb","from":"민스크","to":"상트페테르부르크","mode":"train","description":"민스크–상트페테르부르크 열차","operatorHint":"Belarusian Railways","localQuery":"поезд Минск Санкт-Петербург","expected":"operating"},
+ {"id":"helsinki-tallinn","from":"헬싱키","to":"탈린","mode":"ferry","description":"헬싱키–탈린 페리","operatorHint":"Tallink / Viking Line / Eckerö Line","localQuery":"laiva Helsinki Tallinna","expected":"operating"},
+ {"id":"riga-vilnius","from":"리가","to":"빌뉴스","mode":"train","description":"리가–빌뉴스 열차","operatorHint":"Vivi / LTG Link","localQuery":"vilciens Rīga Viļņa","expected":"operating"}
+]
