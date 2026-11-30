@@ -102,7 +102,7 @@ const AiPlanSchema = z.object({
 type AiPlan = z.infer<typeof AiPlanSchema>;
 
 
-const CitySchema = z.object({
+export const CitySchema = z.object({
   summary: z.string(),
   estLodgingPerNightKRW: z.number().min(0).optional(),
   estOtherPerDayKRW: z.number().min(0).optional(),
@@ -175,7 +175,7 @@ function travelerLine(req: TripRequest) {
 }
 
 /** 도시 하나의 일정만 만드는 짧은 프롬프트 (여러 도시를 동시에 요청해 빠르게) */
-function cityPrompt(req: TripRequest, s: CityStay, i: number, total: number): string {
+export function cityPrompt(req: TripRequest, s: CityStay, i: number, total: number): string {
   return `당신은 한국인의 유럽 여행 일정 설계자입니다. 전체 ${total}개 도시 중 ${i + 1}번째 도시의 일정만 만드세요.
 ${travelerLine(req)}
 [도시] ${s.place.name} (${s.place.nameEn}, ${countryName(s.place.country)}) — ${s.arrive} 도착, ${s.depart} 출발, ${s.nights}박
@@ -241,7 +241,7 @@ function checkAiPlan(ai: AiPlan, stays: CityStay[], legs: Leg[], hubs: string[])
   return problems;
 }
 
-function checkCity(v: z.infer<typeof CitySchema>, s: CityStay): string[] {
+export function checkCity(v: z.infer<typeof CitySchema>, s: CityStay): string[] {
   const want = s.days.map((d) => d.date).join(",");
   const got = v.days.map((d) => d.date).join(",");
   return want === got ? [] : [`days의 날짜는 [${want}]여야 합니다.`];
@@ -252,7 +252,7 @@ function checkLegs(v: z.infer<typeof LegsSchema>, legs: Leg[], hubs: string[]): 
 }
 
 /* ---------- 4. 틀 만들기 ---------- */
-function skeleton(req: TripRequest, places: Place[]) {
+export function skeleton(req: TripRequest, places: Place[]) {
   const nights = allocateNights(req);
   const stays: CityStay[] = [];
   let cursor = req.startDate;

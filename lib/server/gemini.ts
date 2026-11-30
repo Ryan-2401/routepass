@@ -1,5 +1,6 @@
 // Gemini API 호출 + JSON 결과 검증
 // AI 출력은 항상 zod 스키마로 검사하고, 틀리면 오류 내용을 알려주고 한 번 더 시도합니다.
+import { AsyncLocalStorage } from "node:async_hooks";
 import "server-only";
 import { z } from "zod";
 import { env } from "@/lib/env";
@@ -11,7 +12,9 @@ const GEMMA_FALLBACKS = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 503(서버 혼잡)·500이면 잠깐 쉬고 다시, 429(한도)나 계속 실패하면 다음 모델로 넘어갑니다. */
-type Step = { provider: "gemini" | "groq"; model: string };
+export type Step = { provider: "gemini" | "groq"; model: string };
+/** 비교 실험용: 이 안에서 실행되는 AI 호출은 지정한 모델 하나만 사용 */
+export const forceModel = new AsyncLocalStorage<Step>();
 
 /**
  * AI 호출: 무료 모델을 차례로 시도
@@ -23,7 +26,8 @@ async function callGemini(prompt: string, temperature: number): Promise<string> 
   const gemini = env.geminiKey ? [...new Set([env.geminiModel, ...env.geminiFallbackModels])].map((model): Step => ({ provider: "gemini", model })) : [];
   const gemma = env.geminiKey ? GEMMA_FALLBACKS.map((model): Step => ({ provider: "gemini", model })) : [];
   const groq = (model: string): Step[] => (env.groqKey ? [{ provider: "groq", model }] : []);
-  const steps: Step[] = [...gemini, ...groq("openai/gpt-oss-120b"), ...gemma, ...groq("openai/gpt-oss-20b")];
+  const forced = forceModel.getStore();
+  const steps: Step[] = forced ? [forced] : [...gemini, ...groq("openai/gpt-oss-120b"), ...gemma, ...groq("openai/gpt-oss-20b")];
   const started = Date.now();
   const BUDGET = 150000; // 한 요청에 쓰는 최대 시간 (서버 함수 제한 300초 안)
   const PER_CALL = 50000; // 모델 하나가 시간을 다 써서 다음 모델을 못 쓰는 일이 없게
