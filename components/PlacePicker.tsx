@@ -195,7 +195,7 @@ export default function PlacePicker(props: {
     set({ status: "loading", items: [], message: SPECIAL_KO[kind].loading });
     try {
       const r = await api.special({ cityName: city.name, cityEn: city.nameEn, kind, localQuery, country: city.country });
-      const how = r.searched ? `${r.searched.label}로 «${r.searched.query}» 검색 → ` : "";
+      const how = r.searched ? `${r.searched.label}로 «${r.searched.query}» 검색 (결과 ${r.searched.results}건, 상위 ${r.searched.read}페이지 본문 읽음) → ` : "";
       const found: PlaceOption[] = [];
       const missed: { name: string; url?: string; by?: string }[] = [];
       for (const it of r.items.slice(0, 8)) {

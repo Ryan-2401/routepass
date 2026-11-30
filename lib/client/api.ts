@@ -36,7 +36,7 @@ export const api = {
   special: (p: { cityName: string; cityEn: string; kind: "youtuber" | "michelin" | "local-food" | "local-sight"; localQuery?: string; country?: string }) =>
     post<{
       items: { name: string; searchName: string; by: string; hoursText?: string; source: { title: string; url: string } }[];
-      searched?: { label: string; query: string };
+      searched?: { label: string; query: string; results: number; read: number };
     }>("/api/special", p),
   replan: (p: { cityName: string; dates: string[]; arriveDate: string; hotel?: PlaceOption; picks: PlaceOption[] }) =>
     post<{ days: DayRoute[]; unused: string[] }>("/api/replan", p),

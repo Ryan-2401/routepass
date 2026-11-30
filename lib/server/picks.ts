@@ -7,7 +7,7 @@ import OpeningHours from "opening_hours";
 import { z } from "zod";
 import { distanceKm } from "@/lib/geo";
 import { generateJson } from "@/lib/server/gemini";
-import { localSearch } from "@/lib/server/local-search";
+import { localSearch, readTopPages } from "@/lib/server/local-search";
 import { type SearchHit, webSearch } from "@/lib/server/verify";
 import type { DayRoute, PlaceOption, Restaurant, RouteStop } from "@/lib/types";
 
@@ -94,15 +94,16 @@ export async function specialPicks(p: {
   kind: PickKind;
   localQuery?: string;
   country?: string;
-}): Promise<{ items: SpecialCandidate[]; searched?: { label: string; query: string } }> {
+}): Promise<{ items: SpecialCandidate[]; searched?: { label: string; query: string; results: number; read: number } }> {
   let hits: SearchHit[];
-  let searched: { label: string; query: string } | undefined;
+  let searched: { label: string; query: string; results: number; read: number } | undefined;
   if (p.kind === "local-food" || p.kind === "local-sight") {
     // 현지어 검색어로 그 나라 포털(러시아·벨라루스는 Yandex)에서 검색
     if (!p.localQuery || !p.country) return { items: [] };
     const r = await localSearch(p.localQuery, p.country);
-    hits = r.hits;
-    searched = { label: r.label, query: r.query };
+    const full = await readTopPages(r.hits, 3); // 상위 3개 페이지는 본문까지 읽음
+    hits = full.hits;
+    searched = { label: r.label, query: r.query, results: r.hits.length, read: full.read };
   } else {
     const queries =
       p.kind === "youtuber"
@@ -118,7 +119,8 @@ export async function specialPicks(p: {
     .filter((h) => p.kind !== "youtuber" || isYoutube(h) || mentionsYoutube(h))
     .slice(0, 10);
   if (!uniq.length) return { items: [], searched };
-  const list = uniq.map((h, i) => `[${i}] ${h.title}\nURL: ${h.url}\n내용: ${h.content.slice(0, 700)}`).join("\n\n");
+  const maxLen = p.kind === "local-food" || p.kind === "local-sight" ? 3500 : 700; // 본문을 읽은 현지 페이지는 길게
+  const list = uniq.map((h, i) => `[${i}] ${h.title}\nURL: ${h.url}\n내용: ${h.content.slice(0, maxLen)}`).join("\n\n");
   const what = {
     youtuber: "유튜버(또는 유튜브 채널)가 직접 방문하거나 추천한 식당",
     michelin: "미슐랭 가이드에 오른 식당(별 개수나 빕 구르망 여부를 by에 적기, 예: \"미슐랭 1스타\")",

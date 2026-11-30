@@ -7,6 +7,7 @@ import type { SearchHit } from "@/lib/server/verify";
 
 export interface LocalSearchResult {
   hits: SearchHit[];
+  read?: number; // 본문까지 읽은 페이지 수
   label: string; // 예: "Yandex · 러시아어"
   query: string;
 }
@@ -45,6 +46,37 @@ async function tavilyLocal(query: string, lang: string, countryEn: string): Prom
     if (!res.ok) throw new Error(`Tavily 오류 ${res.status}`);
     return ((await res.json()) as { results?: SearchHit[] }).results ?? [];
   });
+}
+
+/**
+ * 검색엔진 요약문(특히 Yandex)은 짧아서 식당 이름이 빠지는 경우가 많음 →
+ * 상위 몇 페이지는 본문을 읽어(Tavily Extract) 요약문 대신 사용
+ */
+export async function readTopPages(hits: SearchHit[], n = 3): Promise<{ hits: SearchHit[]; read: number }> {
+  if (!env.tavilyKey || !hits.length) return { hits, read: 0 };
+  const urls = hits.slice(0, n).map((h) => h.url);
+  try {
+    const pages = await cached(`extract:${urls.join("|")}`, DAY, async () => {
+      const res = await fetch("https://api.tavily.com/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.tavilyKey}` },
+        body: JSON.stringify({ urls, extract_depth: "basic" }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!res.ok) throw new Error(`Tavily extract 오류 ${res.status}`);
+      return ((await res.json()) as { results?: { url: string; raw_content?: string }[] }).results ?? [];
+    });
+    let read = 0;
+    const out = hits.map((h) => {
+      const page = pages.find((p) => p.url === h.url);
+      if (!page?.raw_content) return h;
+      read++;
+      return { ...h, content: `${h.content}\n${page.raw_content.replace(/\s+/g, " ").slice(0, 3500)}` };
+    });
+    return { hits: out, read };
+  } catch {
+    return { hits, read: 0 };
+  }
 }
 
 /** 현지어 검색어를 그 나라 사람들이 가장 많이 쓰는 검색엔진으로 검색 (SerpApi가 안 되면 Tavily 현지어 검색으로 대신) */
