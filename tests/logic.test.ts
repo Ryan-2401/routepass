@@ -2,14 +2,14 @@
 import { describe, expect, it } from "vitest";
 import { maxDaysInWindow, runEntryChecks } from "@/lib/entry";
 import { stayCost } from "@/lib/budget";
-import { looksLocal, portalLabel } from "@/lib/local-search";
+import { localQueries, looksLocal, portalLabel } from "@/lib/local-search";
 import { viaFromLink } from "@/lib/server/flights";
 import { chinaTransitNote, viaInfo } from "@/lib/transit";
 import { gatewayInfo, pickHubs } from "@/lib/incheon";
 import { isOpenAt, moveText } from "@/lib/server/picks";
 import { bestPaths, buildGraph, flightKey } from "@/lib/pathfind";
 import { extractJson } from "@/lib/server/gemini";
-import { allocateNights, banBlock, polishDays, ruleCandidates } from "@/lib/server/planner";
+import { allocateNights, banBlock, polishDays, ruleCandidates, swapClosedDays } from "@/lib/server/planner";
 import { findLocalCity } from "@/lib/server/resolve";
 import { matchKnowledgeBase } from "@/lib/server/verify";
 import type { FlightOption, Leg, TransportCandidate } from "@/lib/types";
@@ -255,5 +255,27 @@ describe("현지어 검색어 검사", () => {
     expect(portalLabel("BY", true)).toBe("Google 벨라루스(google.by) · 러시아어");
     expect(portalLabel("CZ", true)).toBe("Google 체코(google.cz) · 체코어");
     expect(portalLabel("FR", true)).toBe("Google 프랑스(google.fr) · 프랑스어");
+  });
+});
+
+describe("휴무일 자리 바꾸기와 짧은 현지 검색어", () => {
+  it("월요일 휴무 명소를 다른 날 명소와 맞바꿈", () => {
+    // 2027-01-18 월, 2027-01-19 화
+    const days = swapClosedDays([
+      { date: "2027-01-18", theme: "", items: [{ slot: "오전", time: "10:00", title: "에르미타주", kind: "sight", closedDays: ["월"] }] },
+      { date: "2027-01-19", theme: "", items: [{ slot: "오후", time: "14:00", title: "성 이삭 성당", kind: "sight" }] },
+    ]);
+    expect(days[0].items[0].title).toBe("성 이삭 성당");
+    expect(days[0].items[0].time).toBe("10:00");
+    expect(days[1].items[0].title).toBe("에르미타주");
+    expect(days[1].items[0].time).toBe("14:00");
+  });
+  it("바꿀 짝이 없으면 그대로 두고 경고", () => {
+    const [d] = polishDays([{ date: "2027-01-18", theme: "", items: [{ slot: "오전", title: "에르미타주", kind: "sight", closedDays: ["월"] }] }]);
+    expect(d.items[0].warning).toContain("월요일");
+  });
+  it("현지 검색어는 '도시 이름 + 맛집/명소 단어'", () => {
+    expect(localQueries("RU", "Москва")).toEqual({ foodQuery: "Москва рестораны", sightQuery: "Москва достопримечательности" });
+    expect(localQueries("FR", "Paris").foodQuery).toBe("Paris restaurants");
   });
 });

@@ -36,6 +36,7 @@ export default function Home() {
   const [rtBusy, setRtBusy] = useState<Set<string>>(new Set());
   const [selections, setSelections] = useState<Record<number, Selection>>({});
   const [routes, setRoutes] = useState<Record<number, RouteResult | undefined>>({});
+  const [cityBusy, setCityBusy] = useState<Set<number>>(new Set());
   const run = useRef(0);
 
   useEffect(() => {
@@ -85,6 +86,10 @@ export default function Home() {
     setPlan(p);
     step("plan", "done");
     setBusy(false);
+    // 일정 생성에 실패한 도시는 잠시 뒤 자동으로 한 번 더 시도 (AI 서버 혼잡은 대개 금방 풀림)
+    p.stays.forEach((s, i) => {
+      if (s.failed) setTimeout(() => run.current === id && retryCity(p, i, id), 4000 + i * 1500);
+    });
 
     const demo = p.mode === "demo";
     const ground = p.legs.flatMap((l) => l.candidates.filter((c) => c.mode !== "flight").map((c) => ({ l, c })));
@@ -130,6 +135,25 @@ export default function Home() {
     ).then(() => step("eat", eatFailed ? "fail" : "done"));
 
     await Promise.all([vJob, fJob, eJob]);
+  }
+
+  /** 도시 하나만 다시 만들기 */
+  async function retryCity(base: PlanResponse, i: number, id = run.current) {
+    setCityBusy((s) => new Set(s).add(i));
+    try {
+      const r = await api.planCity({ request: base.request, index: i, total: base.stays.length, stay: base.stays[i] });
+      if (run.current !== id) return;
+      setPlan((cur) => (cur ? { ...cur, stays: cur.stays.map((s, k) => (k === i ? { ...r.stay } : s)) } : cur));
+      if (!r.stay.failed) loadEat({ ...base, stays: base.stays.map((s, k) => (k === i ? r.stay : s)) }, i, id).catch(() => {});
+    } catch {
+      // 실패하면 버튼이 그대로 남아 다시 누를 수 있음
+    } finally {
+      setCityBusy((s) => {
+        const n = new Set(s);
+        n.delete(i);
+        return n;
+      });
+    }
   }
 
   async function realtime(key: string) {
@@ -308,7 +332,14 @@ export default function Home() {
                     />
                     {plan.stays[i] ? (
                       <>
-                        <CityBlock stay={plan.stays[i]} demo={demo} eat={eat[i]} onRetryEat={() => loadEat(plan, i, run.current).catch(() => {})} />
+                        <CityBlock
+                          stay={plan.stays[i]}
+                          demo={demo}
+                          eat={eat[i]}
+                          onRetryEat={() => loadEat(plan, i, run.current).catch(() => {})}
+                          onRetryCity={() => retryCity(plan, i)}
+                          retrying={cityBusy.has(i)}
+                        />
                         <PlacePicker
                           stay={plan.stays[i]}
                           request={plan.request}

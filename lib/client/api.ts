@@ -1,5 +1,5 @@
 // 브라우저에서 서버 API를 부르는 함수들
-import type { DayRoute, EntryCheck, FlightSearchResult, LodgingClass, Leg, Place, PlaceOption, Plan, Restaurant, TripRequest, VerifyResult } from "@/lib/types";
+import type { CityStay, DayRoute, EntryCheck, FlightSearchResult, LodgingClass, Leg, Place, PlaceOption, Plan, Restaurant, TripRequest, VerifyResult } from "@/lib/types";
 
 export class ApiError extends Error {
   constructor(message: string, public kind?: string) {
@@ -23,6 +23,7 @@ export type PlanResponse = Plan & { hubSuggestions: Record<number, string[]> };
 
 export const api = {
   plan: (req: TripRequest) => post<PlanResponse>("/api/plan", req),
+  planCity: (p: { request: TripRequest; index: number; total: number; stay: CityStay }) => post<{ stay: CityStay; notes: string[] }>("/api/plan/city", p),
   verify: (leg: Leg, candidateId: string) => post<VerifyResult>("/api/verify", { leg, candidateId }),
   flights: (p: { from: Place; to: Place; date: string; realtime: boolean; demo: boolean; hub?: string; part?: "a" | "b" }) =>
     post<FlightSearchResult>("/api/flights", p),

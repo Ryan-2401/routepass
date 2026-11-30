@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 
 export class AiError extends Error {}
 
+const noThinkingCfg = new Set<string>();
 const GEMMA_FALLBACKS = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,7 +55,10 @@ async function callGemini(prompt: string, temperature: number): Promise<string> 
                 body: JSON.stringify({
                   contents: [{ role: "user", parts: [{ text: prompt }] }],
                   // Gemma는 JSON 모드 대신 프롬프트로 JSON을 받고 코드에서 꺼냄
-                  generationConfig: model.startsWith("gemma") ? { temperature } : { responseMimeType: "application/json", temperature },
+                  // 일정 JSON은 깊은 추론이 필요 없어 생각 단계를 "low"로 → 응답이 빨라짐 (거부하는 모델이면 빼고 다시)
+                  generationConfig: model.startsWith("gemma")
+                    ? { temperature }
+                    : { responseMimeType: "application/json", temperature, ...(noThinkingCfg.has(model) ? {} : { thinkingConfig: { thinkingLevel: "low" } }) },
                 }),
                 signal,
               });
@@ -79,6 +83,11 @@ async function callGemini(prompt: string, temperature: number): Promise<string> 
         continue;
       }
       const body = (await res.text()).slice(0, 200);
+      if (res.status === 400 && provider === "gemini" && /thinking/i.test(body) && !noThinkingCfg.has(model)) {
+        noThinkingCfg.add(model); // 이 모델은 thinkingLevel을 받지 않음 → 빼고 바로 다시
+        attempt--;
+        continue;
+      }
       tried.push(`${model} ${res.status}`);
       if ((res.status === 503 || res.status === 500) && attempt === 0) continue; // 잠깐 쉬고 같은 모델 한 번 더
       if (res.status === 503 || res.status === 500) break; // 계속 붐비면 다음 모델로

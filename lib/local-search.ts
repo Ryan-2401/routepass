@@ -94,3 +94,47 @@ export function looksLocal(query: string, country: string): boolean {
   if (l?.script === "greek") return /[Α-Ωα-ω]/.test(query);
   return true;
 }
+
+/** "맛집", "명소"에 해당하는 현지어 단어 — 검색어는 "도시 이름 + 이 단어"처럼 짧고 단순하게 */
+const WORDS: Record<string, [food: string, sight: string]> = {
+  ru: ["рестораны", "достопримечательности"],
+  uk: ["ресторани", "пам'ятки"],
+  bg: ["ресторанти", "забележителности"],
+  mk: ["ресторани", "знаменитости"],
+  sr: ["restorani", "znamenitosti"],
+  bs: ["restorani", "znamenitosti"],
+  hr: ["restorani", "znamenitosti"],
+  sl: ["restavracije", "znamenitosti"],
+  el: ["εστιατόρια", "αξιοθέατα"],
+  fr: ["restaurants", "à voir"],
+  de: ["Restaurants", "Sehenswürdigkeiten"],
+  it: ["ristoranti", "cosa vedere"],
+  es: ["restaurantes", "qué ver"],
+  ca: ["restaurants", "què veure"],
+  pt: ["restaurantes", "o que visitar"],
+  nl: ["restaurants", "bezienswaardigheden"],
+  en: ["restaurants", "things to do"],
+  pl: ["restauracje", "atrakcje"],
+  cs: ["restaurace", "památky"],
+  sk: ["reštaurácie", "pamiatky"],
+  hu: ["éttermek", "látnivalók"],
+  ro: ["restaurante", "obiective turistice"],
+  sq: ["restorante", "vende turistike"],
+  da: ["restauranter", "seværdigheder"],
+  sv: ["restauranger", "sevärdheter"],
+  no: ["restauranter", "severdigheter"],
+  fi: ["ravintolat", "nähtävyydet"],
+  is: ["veitingastaðir", "áhugaverðir staðir"],
+  et: ["restoranid", "vaatamisväärsused"],
+  lv: ["restorāni", "apskates objekti"],
+  lt: ["restoranai", "lankytinos vietos"],
+  tr: ["restoranlar", "gezilecek yerler"],
+};
+
+/** 현지 검색어 만들기 (AI 없이): 예) "Москва рестораны", "Paris restaurants" */
+export function localQueries(country: string, localName: string): { foodQuery?: string; sightQuery?: string } {
+  const l = LOCAL[country];
+  const w = l && WORDS[l.lang];
+  if (!w || !localName.trim()) return {};
+  return { foodQuery: `${localName} ${w[0]}`, sightQuery: `${localName} ${w[1]}` };
+}

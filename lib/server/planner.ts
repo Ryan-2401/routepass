@@ -1,5 +1,5 @@
 // 여행 계획 생성: 코드가 날짜·관문·금지지역을 정하고, AI는 그 틀 안에서 일정과 이동수단 후보를 채웁니다.
-import { localInfo, looksLocal } from "@/lib/local-search";
+import { localInfo, localQueries, looksLocal } from "@/lib/local-search";
 import "server-only";
 import { z } from "zod";
 import demoPlan from "@/data/demo/plan.json";
@@ -12,7 +12,7 @@ import { haversineKm } from "@/lib/geo";
 import { gatewayInfo, hubCandidates, pickHubs } from "@/lib/incheon";
 import { generateJson } from "@/lib/server/gemini";
 import { resolveCity, SEOUL } from "@/lib/server/resolve";
-import type { CityStay, DayPlan, Leg, Place, Plan, TransportCandidate, TripRequest } from "@/lib/types";
+import type { CityStay, DayItem, DayPlan, Leg, Place, Plan, TransportCandidate, TripRequest } from "@/lib/types";
 
 export class PlanError extends Error {
   constructor(message: string, public kind: "input" | "blocked" | "demo-only" | "ai") {
@@ -107,15 +107,47 @@ const CitySchema = z.object({
   estLodgingPerNightKRW: z.number().min(0).optional(),
   estOtherPerDayKRW: z.number().min(0).optional(),
   localName: z.string().max(80).optional().catch(undefined),
-  localFoodQuery: z.string().max(200).optional().catch(undefined),
-  localSightQuery: z.string().max(200).optional().catch(undefined),
   days: z.array(z.object({ date: z.string(), theme: z.string(), intro: cut(300).optional(), area: cut(60).optional(), items: z.array(DayItemSchema).min(1) })),
 });
 
 /** 코드 검사: 시간순 정렬, 휴무 요일과 실제 날짜 비교 */
+const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
+
+/**
+ * 코드 수정: 명소가 휴무 요일에 들어가 있으면, 다른 날의 명소와 자리를 바꿈 (AI에게 다시 묻지 않아 빠르고 확실)
+ * 바꿀 수 있는 짝이 없으면 그대로 두고 경고로 표시
+ */
+export function swapClosedDays(days: DayPlan[]): DayPlan[] {
+  const out = days.map((d) => ({ ...d, items: d.items.map((it) => ({ ...it })) }));
+  const closedOn = (it: DayItem, date: string) => !!it.closedDays?.includes(weekdayOf(date));
+  for (let di = 0; di < out.length; di++) {
+    for (let ii = 0; ii < out[di].items.length; ii++) {
+      const it = out[di].items[ii];
+      if (it.kind !== "sight" || !closedOn(it, out[di].date)) continue;
+      search: for (let dj = 0; dj < out.length; dj++) {
+        if (dj === di) continue;
+        for (let ij = 0; ij < out[dj].items.length; ij++) {
+          const other = out[dj].items[ij];
+          if (other.kind !== "sight" || closedOn(it, out[dj].date) || closedOn(other, out[di].date)) continue;
+          // 시간·슬롯은 그 날 자리에 맞게 두고 내용만 맞바꿈. 다음 장소 이동 안내는 맞지 않게 되므로 지움
+          const keep = (x: DayItem) => ({ slot: x.slot, time: x.time, durationMin: x.durationMin });
+          const a = { ...other, ...keep(it), moveNext: undefined, tips: [`${weekdayOf(out[di].date)}요일 휴무인 "${it.title}"과 날짜를 바꿨어요.`, ...(other.tips ?? [])].slice(0, 3) };
+          const b = { ...it, ...keep(other), moveNext: undefined, tips: [`${weekdayOf(out[di].date)}요일 휴무라 ${out[dj].date}로 옮겼어요.`, ...(it.tips ?? [])].slice(0, 3) };
+          out[di].items[ii] = a;
+          out[dj].items[ij] = b;
+          if (ii > 0) out[di].items[ii - 1] = { ...out[di].items[ii - 1], moveNext: undefined };
+          if (ij > 0) out[dj].items[ij - 1] = { ...out[dj].items[ij - 1], moveNext: undefined };
+          break search;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export function polishDays(days: DayPlan[], mealBudgetKRW?: number): DayPlan[] {
   const mins = (t?: string) => (t ? Number(t.split(":")[0]) * 60 + Number(t.split(":")[1]) : NaN);
-  return days.map((d) => {
+  return swapClosedDays(days).map((d) => {
     const wd = WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()];
     const items = d.items.every((i) => i.time) ? [...d.items].sort((a, b) => mins(a.time) - mins(b.time)) : d.items;
     return {
@@ -163,10 +195,9 @@ ${travelerLine(req)}
 - summary는 이 도시 일정의 흐름을 한국어 1~2문장으로.
 - estLodgingPerNightKRW: 이 도시에서 위 숙소 등급으로 1박 숙소비(1인 기준, 원) 추정.
 - estOtherPerDayKRW: 하루 입장료·시내교통 합계(1인, 원) 추정. 식비와 숙소비, 도시 간 이동비는 빼세요.
-- 현지 검색용 (그 나라 사람이 자기 나라 포털에 칠 법한 말, ${localLang(s.place.country)}로. 한국어·영어 번역투 금지):
-  localName = 현지어 도시 이름, localFoodQuery = "현지인이 자주 가는 맛집" 검색어, localSightQuery = "꼭 가볼 만한 곳·현지 추천 명소" 검색어
+- localName: ${localLang(s.place.country)}로 쓴 도시 이름(현지 표기 그대로, 예: Москва, München).
 - 식사는 1끼 식비 상한에 맞는 수준으로 고르세요.
-JSON: {"summary":"","estLodgingPerNightKRW":0,"estOtherPerDayKRW":0,"localName":"","localFoodQuery":"","localSightQuery":"","days":[{"date":"YYYY-MM-DD","theme":"","area":"","intro":"","items":[{"slot":"오전","time":"09:30","durationMin":120,"title":"","kind":"sight","placeEn":"","desc":"","tips":[""],"costKRW":0,"closedDays":[],"moveNext":"","note":""}]}]}`;
+JSON: {"summary":"","estLodgingPerNightKRW":0,"estOtherPerDayKRW":0,"localName":"","days":[{"date":"YYYY-MM-DD","theme":"","area":"","intro":"","items":[{"slot":"오전","time":"09:30","durationMin":120,"title":"","kind":"sight","placeEn":"","desc":"","tips":[""],"costKRW":0,"closedDays":[],"moveNext":"","note":""}]}]}`;
 }
 
 /** 구간별 이동수단 후보와 팁만 만드는 프롬프트 */
@@ -189,7 +220,7 @@ ${legLines}
 - 서울(인천)이 포함된 구간에는 반드시 mode "flight" 후보를 넣으세요. (환승지는 앱이 거리로 따로 계산하므로 hubSuggestions는 비워 두세요.)
 - 국경을 넘으면 borderCrossing: true. 운행 여부가 불확실하면 notes에 "운행 여부 확인 필요".
 - estDurationMin(분), estPriceKRW(1인 원화)는 대략적인 추정치.
-- localQuery: 서울 구간이 아니면, 이 교통편이 지금 운행하는지 출발 나라 사람이 자기 나라 포털에서 찾을 현지어 검색어(출발 도시 나라 말, 도시 이름도 현지어로. 예: 모스크바 출발 기차라면 "поезд Москва Санкт-Петербург расписание"). 서울 구간은 비우세요.
+- localQuery: 서울 구간이 아니면, 출발 나라 말로 쓴 짧은 검색어 3~4단어 "출발도시 도착도시 수단" (예: "поезд Москва Санкт-Петербург"). 서울 구간은 비우세요.
 - tips: 이 여정 전체에 필요한 실용 팁 3~5개(결제수단, 통신, 치안 등).
 JSON: {"legs":[{"index":0,"candidates":[{"mode":"flight","description":"","operatorHint":"","estDurationMin":0,"estPriceKRW":0,"borderCrossing":true,"notes":"","localQuery":""}]}],"tips":[""]}`;
 }
@@ -214,15 +245,6 @@ function checkCity(v: z.infer<typeof CitySchema>, s: CityStay): string[] {
   const want = s.days.map((d) => d.date).join(",");
   const got = v.days.map((d) => d.date).join(",");
   return want === got ? [] : [`days의 날짜는 [${want}]여야 합니다.`];
-}
-
-/** 코드 검사: AI가 스스로 적은 휴무 요일에 그 명소를 배치했으면 한 번 다시 짜게 함 (그래도 남으면 경고로 표시) */
-function closedDayClash(v: z.infer<typeof CitySchema>): string[] {
-  const clash = v.days.flatMap((d) => {
-    const wd = WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()];
-    return d.items.filter((it) => it.closedDays?.includes(wd)).map((it) => `${d.date}(${wd}요일)에 넣은 "${it.title}"은 ${wd}요일 휴무입니다. 다른 날과 바꾸거나, 그날 문을 여는 다른 명소로 바꾸세요.`);
-  });
-  return clash;
 }
 
 function checkLegs(v: z.infer<typeof LegsSchema>, legs: Leg[], hubs: string[]): string[] {
@@ -298,6 +320,32 @@ function applyDemo(stays: CityStay[], legs: Leg[]) {
 }
 
 /* ---------- 6. 진입점 ---------- */
+/**
+ * 도시 하나의 일정을 AI로 채움 (stay를 직접 바꿈). 반환값은 검증 기록.
+ * 실패하면 stay.failed = true 로 두고 자리표시 일정을 넣음 → 화면에서 이 도시만 다시 만들 수 있음
+ */
+export async function fillCity(req: TripRequest, s: CityStay, i: number, total: number): Promise<string[]> {
+  try {
+    const r = await generateJson(cityPrompt(req, s, i, total), CitySchema, { extraCheck: (v) => checkCity(v, s), retries: 1 });
+    s.summary = r.value.summary;
+    s.days = polishDays(r.value.days as DayPlan[], req.mealBudgetKRW);
+    s.estLodgingPerNightKRW = r.value.estLodgingPerNightKRW;
+    s.estOtherPerDayKRW = r.value.estOtherPerDayKRW;
+    // 현지 검색어는 코드가 "현지어 도시 이름 + 맛집/명소 단어"로 짧게 만듦. 도시 이름이 그 나라 문자가 아니면 영어 이름 사용
+    const c = s.place.country;
+    const localName = r.value.localName && looksLocal(r.value.localName, c) ? r.value.localName : s.place.nameEn;
+    s.local = { name: localName, ...localQueries(c, localName) };
+    s.failed = undefined;
+    return r.fixes.length ? [`${s.place.name}: ${r.fixes.join(" / ")}`] : [];
+  } catch (e) {
+    // 도시 하나가 실패해도 나머지 결과는 보여줌 (이동·출입국·항공은 그대로 계산)
+    s.failed = true;
+    s.summary = "AI 서버가 붐벼서 이 도시의 하루 일정을 만들지 못했습니다. 아래 버튼으로 이 도시만 다시 만들 수 있어요.";
+    s.days = s.days.map((d) => ({ date: d.date, theme: "일정 생성 실패", items: [{ slot: "오전", title: "잠시 뒤 다시 시도하세요", kind: "rest" }] }));
+    return [`${s.place.name}: AI 일정 생성 실패 — ${(e as Error).message}`];
+  }
+}
+
 export async function buildPlan(req: TripRequest): Promise<Plan & { hubSuggestions: Record<number, string[]> }> {
   if (!req.cities.length) throw new PlanError("도시를 하나 이상 입력하세요.", "input");
   if (req.cities.length > 8) throw new PlanError("도시는 8개까지 넣을 수 있습니다.", "input");
@@ -337,27 +385,7 @@ export async function buildPlan(req: TripRequest): Promise<Plan & { hubSuggestio
   const jobs: (() => Promise<void>)[] = []; // 이동 구간(필수)을 먼저, 도시 일정을 그다음에
   const hubSuggestions: Record<number, string[]> = {};
   let tips: string[] = [];
-  stays.forEach((s, i) =>
-    jobs.push(async () => {
-      try {
-        const r = await generateJson(cityPrompt(req, s, i, stays.length), CitySchema, { extraCheck: (v) => checkCity(v, s), softCheck: closedDayClash, retries: 1 });
-        if (r.fixes.length) validation.push(`${s.place.name}: ${r.fixes.join(" / ")}`);
-        s.summary = r.value.summary;
-        s.days = polishDays(r.value.days as DayPlan[], req.mealBudgetKRW);
-        s.estLodgingPerNightKRW = r.value.estLodgingPerNightKRW;
-        s.estOtherPerDayKRW = r.value.estOtherPerDayKRW;
-        // 코드 검사: 현지어 검색어가 그 나라 문자로 쓰였는지 (아니면 버리고 영어 검색만 사용)
-        const c = s.place.country;
-        const ok = (q?: string) => (q && looksLocal(q, c) ? q : undefined);
-        if (r.value.localName) s.local = { name: r.value.localName, foodQuery: ok(r.value.localFoodQuery), sightQuery: ok(r.value.localSightQuery) };
-      } catch (e) {
-        // 도시 하나가 실패해도 나머지 결과는 보여줌 (이동·출입국·항공은 그대로 계산)
-        validation.push(`${s.place.name}: AI 일정 생성 실패 — ${(e as Error).message}`);
-        s.summary = "AI 서버가 붐벼서 이 도시의 하루 일정을 만들지 못했습니다. 잠시 뒤 다시 만들기를 눌러 주세요.";
-        s.days = s.days.map((d) => ({ date: d.date, theme: "일정 생성 실패", items: [{ slot: "오전", title: "잠시 뒤 다시 시도하세요", kind: "rest" }] }));
-      }
-    }),
-  );
+  stays.forEach((s, i) => jobs.push(async () => void validation.push(...(await fillCity(req, s, i, stays.length)))));
   jobs.unshift(async () => {
     let r;
     try {
@@ -387,7 +415,8 @@ export async function buildPlan(req: TripRequest): Promise<Plan & { hubSuggestio
   try {
     const queue = [...jobs];
     // 무료 등급 분당 요청 한도를 고려해 동시에 2개까지
-    await Promise.all(Array.from({ length: 2 }, async () => {
+    // Gemini·Groq 한도가 따로라 동시에 3개까지
+    await Promise.all(Array.from({ length: 3 }, async () => {
       while (queue.length) await queue.shift()!();
     }));
   } catch (e) {

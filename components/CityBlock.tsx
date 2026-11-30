@@ -14,7 +14,21 @@ export interface EatState {
   error?: string;
 }
 
-export default function CityBlock({ stay, demo, eat, onRetryEat }: { stay: CityStay; demo: boolean; eat?: EatState; onRetryEat: () => void }) {
+export default function CityBlock({
+  stay,
+  demo,
+  eat,
+  onRetryEat,
+  onRetryCity,
+  retrying,
+}: {
+  stay: CityStay;
+  demo: boolean;
+  eat?: EatState;
+  onRetryEat: () => void;
+  onRetryCity?: () => void;
+  retrying?: boolean;
+}) {
   return (
     <article className="city" aria-label={stay.place.name}>
       <h4>{stay.place.name}</h4>
@@ -22,11 +36,16 @@ export default function CityBlock({ stay, demo, eat, onRetryEat }: { stay: CityS
         {countryName(stay.place.country)} · {fmtKoDate(stay.arrive)} → {fmtKoDate(stay.depart)} · {stay.nights}박
       </div>
       <p className="summary">
-        {stay.summary}
-        <AiTag demo={demo} />
+        {retrying ? "이 도시 일정을 다시 만드는 중이에요…" : stay.summary}
+        {stay.failed ? null : <AiTag demo={demo} />}
       </p>
+      {stay.failed && onRetryCity ? (
+        <button type="button" className="btn" onClick={onRetryCity} disabled={retrying}>
+          {retrying ? "다시 만드는 중…" : "이 도시 다시 만들기"}
+        </button>
+      ) : null}
       <div className="days">
-        {stay.days.map((d, di) => {
+        {(stay.failed ? [] : stay.days).map((d, di) => {
           const fees = d.items.reduce((sum, it) => sum + (it.kind === "sight" ? (it.costKRW ?? 0) : 0), 0);
           return (
             <details className="day" key={d.date} open>

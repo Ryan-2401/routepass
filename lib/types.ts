@@ -94,6 +94,7 @@ export interface CityStay {
   estLodgingPerNightKRW?: number; // AI 추정: 1박 숙소비 (1인 기준)
   estOtherPerDayKRW?: number; // AI 추정: 하루 입장료·시내교통
   local?: { name: string; foodQuery?: string; sightQuery?: string }; // 현지어 도시 이름과 현지 포털 검색어
+  failed?: boolean; // AI 일정 생성 실패 (화면에서 이 도시만 다시 만들기)
 }
 
 export interface GatewayInfo {
