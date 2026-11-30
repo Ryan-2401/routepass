@@ -27,6 +27,6 @@ export function keyStatus() {
     serpapi: !!env.serpApiKey,
     travelpayouts: !!env.travelpayoutsToken,
     mofa: !!env.dataGoKrKey,
-    model: env.geminiModel,
+    model: env.geminiFallbackModels[0] ?? env.geminiModel,
   };
 }
