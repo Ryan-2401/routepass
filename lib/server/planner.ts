@@ -138,8 +138,24 @@ export const CitySchema = z.object({
   estLodgingPerNightKRW: z.number().min(0).optional().catch(undefined),
   estOtherPerDayKRW: z.number().min(0).optional().catch(undefined),
   localName: z.string().max(80).optional().catch(undefined),
-  days: z.array(z.object({ date: z.string().catch(""), theme: z.string().catch(""), intro: cut(300).optional().catch(undefined), area: cut(60).optional().catch(undefined), items: ItemsSchema })),
+  days: z.preprocess(
+    (v) => (Array.isArray(v) ? v : firstArray(v as Record<string, unknown>, ["itinerary", "schedule", "plan"])) ?? v,
+    z.array(
+      z.preprocess(
+        // AI가 items 대신 activities·schedule 같은 다른 이름을 쓰면 그 배열을 items로 봄
+        (d) => (d && typeof d === "object" && !Array.isArray((d as Record<string, unknown>).items) ? { ...d, items: firstArray(d as Record<string, unknown>) } : d),
+        z.object({ date: z.string().catch(""), theme: z.string().catch(""), intro: cut(300).optional().catch(undefined), area: cut(60).optional().catch(undefined), items: ItemsSchema }),
+      ),
+    ),
+  ),
 });
+
+/** 객체에서 배열인 값을 찾음 (이름을 주면 그 이름 먼저) */
+function firstArray(o: Record<string, unknown> | null | undefined, prefer: string[] = ["activities", "schedule", "plan", "places", "events", "spots"]): unknown[] | undefined {
+  if (!o || typeof o !== "object") return undefined;
+  for (const k of prefer) if (Array.isArray(o[k])) return o[k] as unknown[];
+  return Object.values(o).find((x): x is unknown[] => Array.isArray(x) && x.some((y) => y && typeof y === "object"));
+}
 
 /** 코드 검사: 시간순 정렬, 휴무 요일과 실제 날짜 비교 */
 const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];

@@ -297,6 +297,10 @@ describe("AI 출력 형식 정리 (사소한 형식 차이로 도시 전체가 �
     expect(r.success).toBe(true);
     if (r.success) expect(r.data.days[0].items).toHaveLength(1);
   });
+  it("items 대신 다른 이름(activities)을 써도 받음", () => {
+    const r = CitySchema.safeParse({ summary: "s", days: [{ date: "2027-01-11", theme: "t", activities: [{ slot: "오후", title: "콜로세움", kind: "sight" }] }] });
+    expect(r.success && r.data.days[0].items[0].title).toBe("콜로세움");
+  });
   it("하루의 항목이 모두 깨지면 실패로 보고 다시 요청", () => {
     expect(CitySchema.safeParse({ summary: "s", days: [{ date: "2027-01-11", theme: "t", items: [{ slot: "오전" }] }] }).success).toBe(false);
   });
