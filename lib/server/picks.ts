@@ -94,6 +94,7 @@ export async function specialPicks(p: {
   kind: PickKind;
   localQuery?: string;
   country?: string;
+  debug?: boolean;
 }): Promise<{ items: SpecialCandidate[]; searched?: { label: string; query: string; results: number; read: number } }> {
   let hits: SearchHit[];
   let searched: { label: string; query: string; results: number; read: number } | undefined;
@@ -135,6 +136,7 @@ ${p.kind === "youtuber" ? "by에는 본문이나 제목에 적힌 유튜버·채
 ${list}
 JSON: {"items":[{"name":"","searchName":"","by":"","hoursText":"","sourceIndex":0}]}`;
   const { value } = await generateJson(prompt, SpecialSchema, { temperature: 0.1 });
+  if (p.debug) debugInfo = { titles: uniq.map((h) => `${h.title} | ${h.url} | ${h.content.length}자`), aiItems: value.items.map((x) => `${x.name}/${x.searchName}/${x.by}/#${x.sourceIndex}`) };
   const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const items = value.items
     .filter((x) => x.sourceIndex >= 0 && x.sourceIndex < uniq.length)
@@ -155,8 +157,9 @@ JSON: {"items":[{"name":"","searchName":"","by":"","hoursText":"","sourceIndex":
       hoursText: x.hoursText || undefined,
       source: { title: uniq[x.sourceIndex].title, url: uniq[x.sourceIndex].url },
     }));
-  return { items, searched };
+  return { items, searched, ...(p.debug ? { debug: debugInfo } : {}) };
 }
+let debugInfo: unknown;
 
 /* ---------- 3. 고른 곳으로 동선 다시 짜기 ---------- */
 const ReplanSchema = z.object({

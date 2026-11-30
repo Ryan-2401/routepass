@@ -11,6 +11,7 @@ const Body = z.object({
   kind: z.enum(["youtuber", "michelin", "local-food", "local-sight"]),
   localQuery: z.string().max(200).optional(),
   country: z.string().length(2).optional(),
+  debug: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
