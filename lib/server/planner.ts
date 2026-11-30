@@ -11,6 +11,7 @@ import { env } from "@/lib/env";
 import { haversineKm } from "@/lib/geo";
 import { gatewayInfo, hubCandidates, pickHubs } from "@/lib/incheon";
 import { generateJson } from "@/lib/server/gemini";
+import { normalizeChoice } from "@/lib/server/normalize";
 import { resolveCity, SEOUL } from "@/lib/server/resolve";
 import type { CityStay, DayItem, DayPlan, Leg, Place, Plan, TransportCandidate, TripRequest } from "@/lib/types";
 
@@ -54,10 +55,31 @@ export function allocateNights(req: TripRequest): number[] {
 /* ---------- 3. AI 출력 스키마 ---------- */
 const cut = (n: number) => z.string().transform((s) => (s.length > n ? s.slice(0, n - 1) + "…" : s));
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+export const normalizeKind = normalizeChoice(["sight", "food", "move", "rest"] as const, {
+  food: ["food", "meal", "restaurant", "cafe", "café", "coffee", "lunch", "dinner", "breakfast", "brunch", "eat", "dining", "bar", "식사", "맛집", "카페", "음식", "식당"],
+  move: ["move", "transfer", "transport", "travel", "train", "bus", "flight", "ferry", "metro", "이동", "교통"],
+  rest: ["rest", "free", "break", "hotel", "check", "sleep", "휴식", "자유", "숙소", "체크"],
+  sight: [],
+}, "sight");
+export const normalizeSlot = normalizeChoice(["오전", "점심", "오후", "저녁", "밤"] as const, {
+  오전: ["morning", "아침", "새벽"],
+  점심: ["noon", "lunch", "점심", "midday"],
+  오후: ["afternoon", "오후"],
+  저녁: ["evening", "dinner", "저녁", "sunset"],
+  밤: ["night", "밤", "야간", "late"],
+}, "오후");
+const normalizeMode = normalizeChoice(["flight", "train", "bus", "ferry", "car", "walk"] as const, {
+  flight: ["air", "plane", "flight", "fly", "항공", "비행"],
+  train: ["rail", "train", "열차", "기차", "철도"],
+  bus: ["bus", "coach", "버스"],
+  ferry: ["ferry", "boat", "ship", "cruise", "페리", "배편"],
+  car: ["car", "drive", "taxi", "rental", "자동차", "렌터카", "택시"],
+  walk: ["walk", "foot", "도보"],
+});
 const DayItemSchema = z.object({
-  slot: z.enum(["오전", "점심", "오후", "저녁", "밤"]),
+  slot: z.preprocess(normalizeSlot, z.enum(["오전", "점심", "오후", "저녁", "밤"])),
   title: z.string().min(1),
-  kind: z.enum(["sight", "food", "move", "rest"]),
+  kind: z.preprocess(normalizeKind, z.enum(["sight", "food", "move", "rest"])),
   note: z.string().optional(),
   placeEn: cut(120).optional(),
   time: z.string().regex(/^\d{1,2}:\d{2}$/).optional().catch(undefined),
@@ -83,7 +105,7 @@ const AiPlanSchema = z.object({
       candidates: z
         .array(
           z.object({
-            mode: z.enum(["flight", "train", "bus", "ferry", "car", "walk"]),
+            mode: z.preprocess(normalizeMode, z.enum(["flight", "train", "bus", "ferry", "car", "walk"])),
             description: z.string(),
             operatorHint: z.string().optional(),
             estDurationMin: z.number().optional(),
@@ -102,12 +124,21 @@ const AiPlanSchema = z.object({
 type AiPlan = z.infer<typeof AiPlanSchema>;
 
 
+/** 항목 하나가 형식을 어기면 그 항목만 버리고, 하루에 남는 항목이 있으면 그대로 받음 */
+const ItemsSchema = z
+  .array(z.unknown())
+  .transform((arr) => arr.flatMap((x) => {
+    const r = DayItemSchema.safeParse(x);
+    return r.success ? [r.data] : [];
+  }))
+  .refine((a) => a.length > 0, "items에 형식에 맞는 항목이 하나도 없습니다");
+
 export const CitySchema = z.object({
-  summary: z.string(),
-  estLodgingPerNightKRW: z.number().min(0).optional(),
-  estOtherPerDayKRW: z.number().min(0).optional(),
+  summary: z.string().catch(""),
+  estLodgingPerNightKRW: z.number().min(0).optional().catch(undefined),
+  estOtherPerDayKRW: z.number().min(0).optional().catch(undefined),
   localName: z.string().max(80).optional().catch(undefined),
-  days: z.array(z.object({ date: z.string(), theme: z.string(), intro: cut(300).optional(), area: cut(60).optional(), items: z.array(DayItemSchema).min(1) })),
+  days: z.array(z.object({ date: z.string().catch(""), theme: z.string().catch(""), intro: cut(300).optional().catch(undefined), area: cut(60).optional().catch(undefined), items: ItemsSchema })),
 });
 
 /** 코드 검사: 시간순 정렬, 휴무 요일과 실제 날짜 비교 */
@@ -241,10 +272,13 @@ function checkAiPlan(ai: AiPlan, stays: CityStay[], legs: Leg[], hubs: string[])
   return problems;
 }
 
+/** 날짜는 코드가 알고 있으므로, 날 수만 모자라지 않으면 받고 날짜는 코드가 순서대로 다시 적음 (fixCityDates) */
 export function checkCity(v: z.infer<typeof CitySchema>, s: CityStay): string[] {
-  const want = s.days.map((d) => d.date).join(",");
-  const got = v.days.map((d) => d.date).join(",");
-  return want === got ? [] : [`days의 날짜는 [${want}]여야 합니다.`];
+  const want = s.days.map((d) => d.date);
+  return v.days.length >= want.length ? [] : [`days는 [${want.join(",")}] ${want.length}일 모두 있어야 합니다.`];
+}
+export function fixCityDates<D extends { date: string }>(days: D[], s: CityStay): D[] {
+  return s.days.map((d, k) => ({ ...days[k], date: d.date }));
 }
 
 function checkLegs(v: z.infer<typeof LegsSchema>, legs: Leg[], hubs: string[]): string[] {
@@ -328,7 +362,7 @@ export async function fillCity(req: TripRequest, s: CityStay, i: number, total: 
   try {
     const r = await generateJson(cityPrompt(req, s, i, total), CitySchema, { extraCheck: (v) => checkCity(v, s), retries: 1 });
     s.summary = r.value.summary;
-    s.days = polishDays(r.value.days as DayPlan[], req.mealBudgetKRW);
+    s.days = polishDays(fixCityDates(r.value.days, s) as DayPlan[], req.mealBudgetKRW);
     s.estLodgingPerNightKRW = r.value.estLodgingPerNightKRW;
     s.estOtherPerDayKRW = r.value.estOtherPerDayKRW;
     // 현지 검색어는 코드가 "현지어 도시 이름 + 맛집/명소 단어"로 짧게 만듦. 도시 이름이 그 나라 문자가 아니면 영어 이름 사용

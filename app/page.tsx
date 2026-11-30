@@ -222,6 +222,27 @@ export default function Home() {
 
   const flightLegs = useMemo(() => new Set(Object.keys(flights).filter((k) => /^leg\d+$/.test(k)).map((k) => Number(k.slice(3)))), [flights]);
   const allRestaurants = useMemo(() => Object.values(eat).flatMap((e) => e.picks ?? []), [eat]);
+  useEffect(() => {
+    let closed: HTMLDetailsElement[] = [];
+    let title = "";
+    const before = () => {
+      closed = Array.from(document.querySelectorAll<HTMLDetailsElement>("details:not([open])"));
+      closed.forEach((d) => (d.open = true));
+      title = document.title;
+      if (plan) document.title = `RoutePass_${plan.stays.map((s) => s.place.name).join("-")}_${plan.request.startDate}`;
+    };
+    const after = () => {
+      closed.forEach((d) => (d.open = false));
+      if (title) document.title = title;
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, [plan]);
+
   const demo = plan?.mode === "demo";
 
   function directNote(legIndex: number): string | undefined {
@@ -232,6 +253,11 @@ export default function Home() {
     if (!g || g.hasDirect) return;
     const near = g.nearest.map((n) => `${n.city} ${n.distanceKm.toLocaleString()}km`).join(", ");
     return `${g.suspendedDirect ? "인천 노선표에서 이 도시 직항은 운휴입니다" : "인천 노선표에 이 도시 직항이 없습니다"}. 환승편을 찾거나 가까운 직항 도시(${near})로 들어가는 방법을 비교하세요.`;
+  }
+
+  /** PDF 저장: 브라우저 인쇄 창을 열어 "PDF로 저장"을 고르게 함. 접힌 일차를 모두 펼치고 파일 이름을 여정으로 정함 */
+  function savePdf() {
+    window.print();
   }
 
   return (
@@ -292,8 +318,14 @@ export default function Home() {
                 <a href="#paths">경로 비교</a>
                 <a href="#entry">출입국</a>
                 <a href="#map">지도</a>
+                <button type="button" className="btn print-btn" onClick={savePdf} disabled={busy} title="인쇄 창에서 대상을 'PDF로 저장'으로 고르세요">
+                  PDF로 저장
+                </button>
               </nav>
             </div>
+            <p className="print-only small muted">
+              RoutePass로 만든 일정 · 출발 {plan.request.startDate} · {plan.request.travelers}명 · 시간·금액은 AI 추정치가 섞여 있으니 예약 전에 다시 확인하세요.
+            </p>
 
             {demo ? (
               <div className="banner">

@@ -9,7 +9,7 @@ import { gatewayInfo, pickHubs } from "@/lib/incheon";
 import { isOpenAt, moveText } from "@/lib/server/picks";
 import { bestPaths, buildGraph, flightKey } from "@/lib/pathfind";
 import { extractJson } from "@/lib/server/gemini";
-import { allocateNights, banBlock, polishDays, ruleCandidates, swapClosedDays } from "@/lib/server/planner";
+import { allocateNights, banBlock, CitySchema, normalizeKind, normalizeSlot, polishDays, ruleCandidates, swapClosedDays } from "@/lib/server/planner";
 import { findLocalCity } from "@/lib/server/resolve";
 import { matchKnowledgeBase } from "@/lib/server/verify";
 import type { FlightOption, Leg, TransportCandidate } from "@/lib/types";
@@ -277,5 +277,27 @@ describe("휴무일 자리 바꾸기와 짧은 현지 검색어", () => {
   it("현지 검색어는 '도시 이름 + 맛집/명소 단어'", () => {
     expect(localQueries("RU", "Москва")).toEqual({ foodQuery: "Москва рестораны", sightQuery: "Москва достопримечательности" });
     expect(localQueries("FR", "Paris").foodQuery).toBe("Paris restaurants");
+  });
+});
+
+describe("AI 출력 형식 정리 (사소한 형식 차이로 도시 전체가 실패하지 않게)", () => {
+  it("kind·slot에 비슷한 말을 쓰면 정해진 값으로 바꿈", () => {
+    expect(normalizeKind("experience")).toBe("sight");
+    expect(normalizeKind("Restaurant")).toBe("food");
+    expect(normalizeKind("transfer")).toBe("move");
+    expect(normalizeKind("free time")).toBe("rest");
+    expect(normalizeSlot("morning")).toBe("오전");
+    expect(normalizeSlot("저녁 식사")).toBe("저녁");
+  });
+  it("형식이 깨진 항목만 버리고 나머지는 받음", () => {
+    const r = CitySchema.safeParse({
+      summary: "s",
+      days: [{ date: "2027-01-11", theme: "t", items: [{ slot: "오전", title: "루브르", kind: "museum" }, { slot: "오후", kind: "sight" }] }],
+    });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.days[0].items).toHaveLength(1);
+  });
+  it("하루의 항목이 모두 깨지면 실패로 보고 다시 요청", () => {
+    expect(CitySchema.safeParse({ summary: "s", days: [{ date: "2027-01-11", theme: "t", items: [{ slot: "오전" }] }] }).success).toBe(false);
   });
 });

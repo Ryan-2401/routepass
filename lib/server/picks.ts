@@ -5,6 +5,7 @@
 import "server-only";
 import OpeningHours from "opening_hours";
 import { z } from "zod";
+import { normalizeChoice } from "@/lib/server/normalize";
 import { distanceKm } from "@/lib/geo";
 import { generateJson } from "@/lib/server/gemini";
 import { localSearch, readTopPages } from "@/lib/server/local-search";
@@ -20,7 +21,16 @@ const CurateSchema = z.object({
   picks: z.array(
     z.object({
       index: z.number().int(),
-      category: z.enum(FOOD_CATEGORIES),
+      category: z.preprocess(
+        normalizeChoice(FOOD_CATEGORIES, {
+          "현지 전통": ["전통", "traditional", "local", "현지"],
+          가성비: ["가성비", "cheap", "value", "budget", "저렴"],
+          "카페·디저트": ["카페", "디저트", "cafe", "café", "dessert", "bakery", "coffee", "베이커리"],
+          "분위기 좋은 저녁": ["분위기", "저녁", "romantic", "dinner", "wine", "와인"],
+          파인다이닝: ["파인", "fine", "michelin", "미슐랭", "gourmet"],
+        }, "현지 전통"),
+        z.enum(FOOD_CATEGORIES),
+      ),
       priceNote: z.string().max(60),
       reason: z.string().max(160),
     }),

@@ -3,6 +3,7 @@
 // AI에게는 URL을 쓰게 하지 않고 "검색 결과 번호"만 고르게 해서, 존재하지 않는 출처를 지어낼 수 없게 했습니다.
 import "server-only";
 import { z } from "zod";
+import { normalizeChoice } from "@/lib/server/normalize";
 import kb from "@/data/transport-kb.json";
 import { cached, DAY } from "@/lib/cache";
 import { env } from "@/lib/env";
@@ -70,7 +71,15 @@ export function buildQuery(leg: Leg, c: TransportCandidate): string {
 }
 
 const JudgeSchema = z.object({
-  status: z.enum(["operating", "conditional", "changed", "suspended", "unknown"]),
+  status: z.preprocess(
+    normalizeChoice(["operating", "conditional", "changed", "suspended", "unknown"] as const, {
+      suspended: ["suspend", "cancel", "stop", "중단", "운휴", "폐지"],
+      conditional: ["conditional", "seasonal", "조건", "계절"],
+      changed: ["change", "변경"],
+      operating: ["operat", "running", "active", "운행"],
+    }, "unknown"),
+    z.enum(["operating", "conditional", "changed", "suspended", "unknown"]),
+  ),
   summary: z.string(),
   sourceIndexes: z.array(z.number().int()).default([]),
 });
