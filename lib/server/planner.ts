@@ -430,7 +430,7 @@ export async function buildPlan(req: TripRequest): Promise<Plan & { hubSuggestio
     legs,
     gateways,
     tips,
-    generatedBy: env.geminiModel,
+    generatedBy: "Gemini Flash-Lite (예비: Groq GPT-OSS·Gemini Flash·Gemma)",
     validation,
     hubSuggestions,
   };
