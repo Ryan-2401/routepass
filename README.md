@@ -46,7 +46,7 @@ npm run experiment  # 비교 실험: AI 단독 vs 검색+AI (GEMINI, TAVILY 키 
 ```
 
 `npm run experiment`는 `data/eval/transport-status.json`의 정답 세트로 실험하고 `experiments/results-날짜.csv`를 만듭니다.
-정답 세트는 지금 출처로 확인한 3건만 있으니, **팀에서 20건 정도로 늘려야** 보고서에 쓸 만한 결과가 나옵니다.
+2026-11-30 최종 실험은 출처로 정답을 확인한 11개 구간으로 했고(`data/eval/transport-status-2026-11.json`), 결과 원본은 `experiments/`에 있습니다.
 
 ## Vercel 배포
 
@@ -67,11 +67,11 @@ scripts/            비교 실험, 외교부 API 확인
 docs/               모듈 설명서, AI 사용 로그
 ```
 
-모듈별 설명과 팀원 분담안은 `docs/MODULES.md`를 보세요.
+모듈별 동작 설명은 `docs/MODULES.md`를 보세요.
 
 ## 데이터 출처
 
-- 인천 노선표: 팀이 제공한 노선표 이미지 (2026-11-21 기준, 취소선 = 운휴)
+- 인천 노선표: 제작자가 제공한 노선표 이미지 (2026-11-21 기준, 취소선 = 운휴)
 - 운행 사례: VR(핀란드 철도), Baltic Shuttle 공식 사이트 — `data/transport-kb.json`에 링크
 - 출입국: EU 집행위원회(EES·ETIAS), 외교부 여행경보 정기 조정(2026-07-10) 등 — `data/entry-rules.json`, `data/travel-bans.json`에 링크
 - 지도·식당: © OpenStreetMap 기여자 (ODbL)

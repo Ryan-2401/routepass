@@ -29,7 +29,7 @@ AI를 일부러 쓰지 않은 곳: 비자·체류일·여행금지 판정(`lib/e
 ### 검증한 것
 - `npm test` 16개 테스트 통과 (체류일 배분, 여행금지 차단, 노선표 직항/운휴, 운행 사례 매칭, 별도 발권 최저가, 운행 중단 제외, 쉥겐·러시아 체류일, 러시아–벨라루스 경고)
 - `next build` 성공, 데모 모드 화면 동작 확인
-- 개발 환경에서 외부 API(Gemini·Tavily·SerpApi·Travelpayouts·외교부·OpenStreetMap)는 호출해 보지 못함 → 팀이 키를 넣고 확인 필요
+- 개발 환경에서 외부 API(Gemini·Tavily·SerpApi·Travelpayouts·외교부·OpenStreetMap)는 호출해 보지 못함 → 이후 키를 넣고 배포 환경에서 확인함(11-21~22)
 
 ## 3. 2026-11-22 ~ 11-30 추가 기록
 
