@@ -151,7 +151,8 @@ JSON: {"items":[{"name":"","searchName":"","by":"","hoursText":"","sourceIndex":
       return x.by !== "유튜브 영상" && !/^유튜버/.test(x.by) && text.includes(norm(x.by));
     })
     .map((x) => ({
-      name: x.name,
+      // 한국어 이름에 키릴·그리스 문자가 섞여 나오면(예: "마шенька") 현지 원어 이름을 그대로 씀
+      name: /[가-힣]/.test(x.name) && /[А-Яа-яЁёΑ-Ωα-ω]/.test(x.name) ? x.searchName || x.name : x.name,
       searchName: x.searchName || x.name,
       by: p.kind === "youtuber" && isYoutube(uniq[x.sourceIndex]) && /^유튜버|^$/.test(x.by) ? "유튜브 영상" : x.by,
       hoursText: x.hoursText || undefined,
