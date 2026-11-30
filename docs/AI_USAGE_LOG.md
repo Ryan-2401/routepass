@@ -35,7 +35,7 @@ AI를 일부러 쓰지 않은 곳: 비자·체류일·여행금지 판정(`lib/e
 
 | 날짜 | 도구 | 한 일 | AI가 작성한 부분 | 사람이 한 일 |
 |---|---|---|---|---|
-| 11-30 | Claude | 비교 실험(운행 판정 방식, 일정 생성 모델), 보고서·발표 자료·시연 영상 제작 | 실험 코드(lib/server/eval.ts), 정답 세트 정리, 문서 초안, 녹화 스크립트 | 실험 설계 확인, 팀원 정보·테스트 인원 기입 |
+| 11-30 | Claude | 비교 실험(운행 판정 방식, 일정 생성 모델), 보고서·발표 자료·시연 영상 제작 | 실험 코드(측정 후 삭제한 임시 /api/eval), 정답 세트 정리, 모델 순서 변경(Flash-Lite 우선), 문서 초안, 녹화 스크립트 | 실험 설계 확인, 친구 6명 시연 피드백 정리, 오류 발견 |
 | 11-30 | Claude | 현지 1위 검색엔진 검색(러시아 Yandex, 그 외 그 나라 Google), 속도·안정성 개선 | lib/local-search.ts, lib/server/local-search.ts, 재시도·휴관일 코드 교체 | "그 나라 사람들이 가장 많이 쓰는 검색엔진" 요구, 검색어·속도 문제 발견 |
 | 11-26 | Claude | Groq 예비 AI | lib/server/gemini.ts | Groq 키 발급·Vercel 등록 |
 | 11-22 | Claude | 숙소·식당·명소 고르기, 스페셜 픽, 일차별 상세 일정, 별도 발권 조건, 중국 경유 | components/PlacePicker.tsx, lib/server/picks.ts, lib/server/hotels.ts, lib/transit.ts 등 | 외부 피드백 수집, 개선 요구 |

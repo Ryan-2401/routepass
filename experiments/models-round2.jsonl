@@ -1,0 +1,10 @@
+{"ok": false, "ms": 67111, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemini-flash-latest 503, gemini-flash-latest 503)", "city": "파리", "model": "gemini-flash-latest", "wall": 68.4}
+{"ok": false, "ms": 52685, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemma-4-31b-it 503, gemma-4-31b-it 시간 초과)", "city": "파리", "model": "gemma-4-31b-it", "wall": 53.1}
+{"ok": false, "ms": 55897, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemini-flash-latest 503, gemini-flash-latest 시간 초과)", "city": "상트페테르부르크", "model": "gemini-flash-latest", "wall": 56.3}
+{"ok": false, "ms": 50001, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemma-4-31b-it 시간 초과)", "city": "상트페테르부르크", "model": "gemma-4-31b-it", "wall": 50.4}
+{"ok": false, "ms": 50002, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemini-flash-latest 시간 초과)", "city": "로마", "model": "gemini-flash-latest", "wall": 50.4}
+{"ok": false, "ms": 45207, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemma-4-31b-it 503, gemma-4-31b-it 503)", "city": "로마", "model": "gemma-4-31b-it", "wall": 45.6}
+{"ok": false, "ms": 46687, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemini-flash-latest 503, gemini-flash-latest 503)", "city": "프라하", "model": "gemini-flash-latest", "wall": 47.0}
+{"ok": false, "ms": 76567, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemma-4-31b-it 503, gemma-4-31b-it 503)", "city": "프라하", "model": "gemma-4-31b-it", "wall": 76.9}
+{"ok": false, "ms": 8023, "error": "AI 서버가 지금 붐비거나 사용량 한도에 걸렸습니다. 1~2분 뒤 다시 시도하세요. (gemini-flash-latest 503, gemini-flash-latest 503)", "city": "파리", "model": "gemini-flash-latest", "wall": 8.4}
+{"ok": true, "ms": 6234, "attempts": 1, "fixes": 0, "items": 10, "sights": 5, "withTime": 10, "withDesc": 10, "avgDescLen": 82, "sightsWithPlaceEn": 5, "closedDaysGiven": 2, "clashRaw": 1, "clashAfter": 0, "localNameOk": true, "localName": "Paris", "city": "파리", "model": "gemini-flash-lite-latest", "wall": 6.4}

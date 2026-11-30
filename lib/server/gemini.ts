@@ -18,16 +18,20 @@ export const forceModel = new AsyncLocalStorage<Step>();
 
 /**
  * AI 호출: 무료 모델을 차례로 시도
- * 기본 Gemini → 가벼운 Gemini → Groq GPT-OSS 120B(키 있을 때) → Gemma 4 → Groq GPT-OSS 20B
+ * Gemini Flash-Lite → Groq GPT-OSS 120B(키 있을 때) → Gemini Flash → Gemma 4 → Groq GPT-OSS 20B
+ * 순서는 2026-11-30 모델 비교 실험 결과(Flash-Lite 4/4, GPT-OSS 120B 3/4, Flash·Gemma 0회 성공)로 정함
  * 한도가 회사·모델마다 따로라서, 하나가 붐비거나 한도에 걸려도 다음 것으로 넘어감
  */
 async function callGemini(prompt: string, temperature: number): Promise<string> {
   if (!env.geminiKey && !env.groqKey) throw new AiError("GEMINI_API_KEY가 설정되지 않았습니다.");
-  const gemini = env.geminiKey ? [...new Set([env.geminiModel, ...env.geminiFallbackModels])].map((model): Step => ({ provider: "gemini", model })) : [];
+  const geminiModels = env.geminiKey ? [...new Set([env.geminiModel, ...env.geminiFallbackModels])] : [];
+  const asGemini = (model: string): Step => ({ provider: "gemini", model });
+  const lite = geminiModels.filter((m) => m.includes("lite")).map(asGemini);
+  const full = geminiModels.filter((m) => !m.includes("lite")).map(asGemini);
   const gemma = env.geminiKey ? GEMMA_FALLBACKS.map((model): Step => ({ provider: "gemini", model })) : [];
   const groq = (model: string): Step[] => (env.groqKey ? [{ provider: "groq", model }] : []);
   const forced = forceModel.getStore();
-  const steps: Step[] = forced ? [forced] : [...gemini, ...groq("openai/gpt-oss-120b"), ...gemma, ...groq("openai/gpt-oss-20b")];
+  const steps: Step[] = forced ? [forced] : [...lite, ...groq("openai/gpt-oss-120b"), ...full, ...gemma, ...groq("openai/gpt-oss-20b")];
   const started = Date.now();
   const BUDGET = 150000; // 한 요청에 쓰는 최대 시간 (서버 함수 제한 300초 안)
   const PER_CALL = 50000; // 모델 하나가 시간을 다 써서 다음 모델을 못 쓰는 일이 없게
