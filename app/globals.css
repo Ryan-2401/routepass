@@ -313,7 +313,9 @@ footer.foot { margin-top: var(--s-7); font-size: 12.5px; color: var(--ink-3); ma
   .section > .lede { max-width: none; }
   details > summary { list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
-  .day, .city, .pick-card, tr, .leg { break-inside: avoid; }
+  .day > summary, .day li, tr, .pick-card { break-inside: avoid; }
+  .routeline-wrap { overflow: visible; margin: 0 0 12px; padding: 4px 0; }
+  .routeline { min-width: 0; zoom: 0.8; flex-wrap: wrap; row-gap: 8px; }
   h2, h3 { break-after: avoid; }
   a { color: inherit; text-decoration: none; }
   * { box-shadow: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
