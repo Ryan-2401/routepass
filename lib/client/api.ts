@@ -33,8 +33,11 @@ export const api = {
   hotels: (p: { cityEn: string; checkIn: string; checkOut: string; adults: number; lodgingClass: LodgingClass }) =>
     post<{ options: PlaceOption[]; message: string }>("/api/hotels", p),
   curate: (p: { cityName: string; mealBudgetKRW: number; themes: string[]; pool: Restaurant[] }) => post<{ options: PlaceOption[] }>("/api/curate", p),
-  special: (p: { cityName: string; cityEn: string; kind: "youtuber" | "michelin" }) =>
-    post<{ items: { name: string; searchName: string; by: string; hoursText?: string; source: { title: string; url: string } }[] }>("/api/special", p),
+  special: (p: { cityName: string; cityEn: string; kind: "youtuber" | "michelin" | "local-food" | "local-sight"; localQuery?: string; country?: string }) =>
+    post<{
+      items: { name: string; searchName: string; by: string; hoursText?: string; source: { title: string; url: string } }[];
+      searched?: { label: string; query: string };
+    }>("/api/special", p),
   replan: (p: { cityName: string; dates: string[]; arriveDate: string; hotel?: PlaceOption; picks: PlaceOption[] }) =>
     post<{ days: DayRoute[]; unused: string[] }>("/api/replan", p),
   status: async () => (await fetch("/api/status")).json() as Promise<Record<string, boolean | string>>,

@@ -20,11 +20,18 @@ export interface RouteResult {
   unused: string[];
 }
 
-type Tab = "hotel" | "food" | "sight" | "youtuber" | "michelin";
+type Tab = "hotel" | "food" | "sight" | "local-food" | "local-sight" | "youtuber" | "michelin";
+type SpecialKind = "youtuber" | "michelin" | "local-food" | "local-sight";
 type Load<T> = { status: "idle" | "loading" | "done" | "error"; items: T[]; message?: string; missed?: { name: string; url?: string; by?: string }[] };
 const idle = <T,>(): Load<T> => ({ status: "idle", items: [] });
 
-const TAB_KO: Record<Tab, string> = { hotel: "숙소", food: "식당", sight: "명소", youtuber: "스페셜 픽", michelin: "미슐랭" };
+const TAB_KO: Record<Tab, string> = { hotel: "숙소", food: "식당", sight: "명소", "local-food": "현지 맛집", "local-sight": "현지 명소", youtuber: "스페셜 픽", michelin: "미슐랭" };
+const SPECIAL_KO: Record<SpecialKind, { loading: string; category: string; none: string }> = {
+  youtuber: { loading: "유튜버 추천 맛집을 웹에서 찾는 중…", category: "스페셜 픽", none: "검색 결과에서 근거가 있는 식당을 찾지 못했어요." },
+  michelin: { loading: "미슐랭 가이드 식당을 웹에서 찾는 중…", category: "미슐랭 가이드", none: "검색 결과에서 근거가 있는 식당을 찾지 못했어요." },
+  "local-food": { loading: "현지어로 현지 포털에서 맛집을 찾는 중…", category: "현지 맛집", none: "현지 검색 결과에서 근거가 있는 식당을 찾지 못했어요." },
+  "local-sight": { loading: "현지어로 현지 포털에서 명소를 찾는 중…", category: "현지 추천", none: "현지 검색 결과에서 근거가 있는 명소를 찾지 못했어요." },
+};
 const FOOD_ORDER = ["현지 전통", "가성비", "카페·디저트", "분위기 좋은 저녁", "파인다이닝"];
 
 function Card({ p, onAdd, added, demo }: { p: PlaceOption; onAdd: (p: PlaceOption) => void; added: boolean; demo: boolean }) {
@@ -104,6 +111,9 @@ export default function PlacePicker(props: {
   const [sights, setSights] = useState<Load<PlaceOption>>(idle);
   const [youtuber, setYoutuber] = useState<Load<PlaceOption>>(idle);
   const [michelin, setMichelin] = useState<Load<PlaceOption>>(idle);
+  const [localFood, setLocalFood] = useState<Load<PlaceOption>>(idle);
+  const [localSight, setLocalSight] = useState<Load<PlaceOption>>(idle);
+  const setters: Record<SpecialKind, (v: Load<PlaceOption>) => void> = { youtuber: setYoutuber, michelin: setMichelin, "local-food": setLocalFood, "local-sight": setLocalSight };
   const [foodCat, setFoodCat] = useState<string>("전체");
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState("");
@@ -174,11 +184,17 @@ export default function PlacePicker(props: {
     setSights({ status: "done", items: found, missed, message: `AI 일정의 명소 중 지도에서 위치를 확인한 ${found.length}곳` });
   }
 
-  async function loadSpecial(kind: "youtuber" | "michelin") {
-    const set = kind === "youtuber" ? setYoutuber : setMichelin;
-    set({ status: "loading", items: [], message: kind === "youtuber" ? "유튜버 추천 맛집을 웹에서 찾는 중…" : "미슐랭 가이드 식당을 웹에서 찾는 중…" });
+  async function loadSpecial(kind: SpecialKind) {
+    const set = setters[kind];
+    const isLocal = kind === "local-food" || kind === "local-sight";
+    const localQuery = kind === "local-food" ? stay.local?.foodQuery : kind === "local-sight" ? stay.local?.sightQuery : undefined;
+    if (isLocal && !localQuery) {
+      return set({ status: "done", items: [], message: "이 일정에는 현지어 검색어가 없어요. 일정을 다시 만들면 생겨요." });
+    }
+    set({ status: "loading", items: [], message: SPECIAL_KO[kind].loading });
     try {
-      const r = await api.special({ cityName: city.name, cityEn: city.nameEn, kind });
+      const r = await api.special({ cityName: city.name, cityEn: city.nameEn, kind, localQuery, country: city.country });
+      const how = r.searched ? `${r.searched.label}로 «${r.searched.query}» 검색 → ` : "";
       const found: PlaceOption[] = [];
       const missed: { name: string; url?: string; by?: string }[] = [];
       for (const it of r.items.slice(0, 8)) {
@@ -189,11 +205,11 @@ export default function PlacePicker(props: {
         }
         found.push({
           id: `${kind}-${found.length}-${it.searchName.slice(0, 30)}`,
-          kind: "restaurant",
-          name: it.name,
+          kind: kind === "local-sight" ? "sight" : "restaurant",
+          name: it.searchName && it.searchName !== it.name ? `${it.name} (${it.searchName})` : it.name,
           lat: hit.lat,
           lng: hit.lng,
-          category: kind === "youtuber" ? "스페셜 픽" : "미슐랭 가이드",
+          category: SPECIAL_KO[kind].category,
           openingHours: hit.openingHours,
           hoursText: it.hoursText,
           mapUrl: hit.mapUrl,
@@ -207,7 +223,7 @@ export default function PlacePicker(props: {
         status: "done",
         items: found,
         missed,
-        message: r.items.length ? `검색 결과에서 찾은 ${r.items.length}곳 중 지도에서 위치를 확인한 ${found.length}곳` : "검색 결과에서 근거가 있는 식당을 찾지 못했어요.",
+        message: how + (r.items.length ? `검색 결과에서 찾은 ${r.items.length}곳 중 지도에서 위치를 확인한 ${found.length}곳` : SPECIAL_KO[kind].none),
       });
     } catch (e) {
       set({ status: "error", items: [], message: (e as Error).message });
@@ -221,6 +237,8 @@ export default function PlacePicker(props: {
     if (t === "sight" && sights.status === "idle") loadSights();
     if (t === "youtuber" && youtuber.status === "idle") loadSpecial("youtuber");
     if (t === "michelin" && michelin.status === "idle") loadSpecial("michelin");
+    if (t === "local-food" && localFood.status === "idle") loadSpecial("local-food");
+    if (t === "local-sight" && localSight.status === "idle") loadSpecial("local-sight");
   }
 
   function add(p: PlaceOption) {
@@ -251,7 +269,7 @@ export default function PlacePicker(props: {
   /** 이 날 동선에서 600m 안에 있는 맛집 (아직 안 고른 곳, 카테고리별) */
   function nearbyFood(day: DayRoute) {
     const stops = day.stops.map((s) => byId.get(s.id)).filter((x): x is PlaceOption => !!x);
-    const pool = [...food.items, ...youtuber.items, ...michelin.items].filter((r) => !pickedIds.has(r.id));
+    const pool = [...food.items, ...localFood.items, ...youtuber.items, ...michelin.items].filter((r) => !pickedIds.has(r.id));
     const near = pool.filter((r) => stops.some((s) => distanceKm(s, r) <= 0.6));
     const groups = new Map<string, PlaceOption[]>();
     for (const r of near) {
@@ -262,7 +280,7 @@ export default function PlacePicker(props: {
     return [...groups.entries()];
   }
 
-  const current: Load<PlaceOption> = { hotel: hotels, food, sight: sights, youtuber, michelin }[tab];
+  const current: Load<PlaceOption> = { hotel: hotels, food, sight: sights, "local-food": localFood, "local-sight": localSight, youtuber, michelin }[tab];
   const foodCats = ["전체", ...FOOD_ORDER.filter((c) => food.items.some((f) => f.category === c))];
   const shown = tab === "food" && foodCat !== "전체" ? current.items.filter((p) => p.category === foodCat) : current.items;
   const nights = stay.nights;
@@ -313,6 +331,12 @@ export default function PlacePicker(props: {
           {tab === "michelin" && request.mealBudgetKRW < 150000 ? (
             <p className="small muted">1끼 식비 상한({won(request.mealBudgetKRW)})보다 비쌀 수 있어요. 참고용으로 보여줘요.</p>
           ) : null}
+          {tab === "local-food" || tab === "local-sight" ? (
+            <p className="small muted">
+              {city.country === "RU" || city.country === "BY" ? "러시아어로 Yandex에서" : "그 나라 말로, 그 나라 검색 결과를 우선해서"} 검색해요. 현지 사람들이 실제로 보는 글에서 이름이 확인된 곳만, 지도에서 위치를 확인한 뒤 보여줘요.
+              <AiTag demo={props.demo} />
+            </p>
+          ) : null}
           {tab === "youtuber" || tab === "michelin" ? (
             <p className="small muted">
               웹 검색 결과에 이름과 추천 사실이 적힌 곳만, 지도에서 위치를 확인한 뒤 보여줘요. 카드의 출처 링크로 원문을 꼭 확인하세요.
@@ -324,7 +348,7 @@ export default function PlacePicker(props: {
             {current.status === "error" ? (
               <>
                 {" "}
-                <button type="button" className="text-link" onClick={() => ((tab === "hotel" ? setHotels : tab === "food" ? setFood : tab === "sight" ? setSights : tab === "youtuber" ? setYoutuber : setMichelin)(idle()), setTimeout(() => openTab(tab), 0))}>
+                <button type="button" className="text-link" onClick={() => ((tab === "hotel" ? setHotels : tab === "food" ? setFood : tab === "sight" ? setSights : setters[tab])(idle()), setTimeout(() => openTab(tab), 0))}>
                   다시 시도
                 </button>
               </>

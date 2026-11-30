@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { maxDaysInWindow, runEntryChecks } from "@/lib/entry";
 import { stayCost } from "@/lib/budget";
+import { looksLocal, portalLabel } from "@/lib/local-search";
 import { viaFromLink } from "@/lib/server/flights";
 import { chinaTransitNote, viaInfo } from "@/lib/transit";
 import { gatewayInfo, pickHubs } from "@/lib/incheon";
@@ -237,5 +238,21 @@ describe("중국 경유", () => {
     const c = runEntryChecks(stays, [], ["CN"], { CN: "2027-01-14" }).find((x) => x.country === "CN")!;
     expect(c.level).toBe("warn");
     expect(runEntryChecks(stays, [], ["CN"], { CN: "2026-12-14" }).find((x) => x.country === "CN")!.level).toBe("info");
+  });
+});
+
+describe("현지어 검색어 검사", () => {
+  it("키릴·그리스 문자 언어는 그 문자로 써야 통과", () => {
+    expect(looksLocal("лучшие рестораны Москвы", "RU")).toBe(true);
+    expect(looksLocal("best restaurants Moscow", "RU")).toBe(false);
+    expect(looksLocal("모스크바 맛집", "RU")).toBe(false);
+    expect(looksLocal("καλύτερα εστιατόρια Αθήνα", "GR")).toBe(true);
+    expect(looksLocal("meilleurs restaurants Paris", "FR")).toBe(true);
+    expect(looksLocal("", "FR")).toBe(false);
+  });
+  it("러시아·벨라루스는 Yandex, 나머지는 현지어 웹 검색", () => {
+    expect(portalLabel("RU", true)).toContain("Yandex");
+    expect(portalLabel("BY", true)).toContain("Yandex");
+    expect(portalLabel("FR", true)).toContain("프랑스어");
   });
 });

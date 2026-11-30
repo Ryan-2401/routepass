@@ -191,6 +191,7 @@ export default function LegBlock(props: {
                       ({v.method === "knowledge-base" ? "출처 확인된 사례" : v.method === "search+ai" ? "웹 검색 결과를 AI가 판정" : "판정 못 함"} · {v.checkedAt})
                     </span>
                     {v.method === "search+ai" ? <AiTag /> : null}
+                    {v.searchedWith?.length ? <div className="muted small">검색: {v.searchedWith.join(" + ")}</div> : null}
                     <Sources list={v.sources} />
                   </div>
                 ) : null}

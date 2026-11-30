@@ -7,6 +7,7 @@ import kb from "@/data/transport-kb.json";
 import { cached, DAY } from "@/lib/cache";
 import { env } from "@/lib/env";
 import { generateJson } from "@/lib/server/gemini";
+import { localSearch } from "@/lib/server/local-search";
 import type { Leg, SourceRef, TransportCandidate, VerifyResult, VerifyStatus } from "@/lib/types";
 
 type KbEntry = (typeof kb.entries)[number] & { keywords?: string[]; excludeKeywords?: string[] };
@@ -82,7 +83,7 @@ function judgePrompt(leg: Leg, c: TransportCandidate, hits: SearchHit[], today: 
 
 [교통편] ${leg.from.nameEn} → ${leg.to.nameEn}, 수단: ${c.mode}, 설명: ${c.description}, 운영사: ${c.operatorHint ?? "모름"}
 
-[검색 결과]
+[검색 결과] (영어 검색과 현지어 현지 포털 검색이 섞여 있음. 현지어 내용도 똑같이 근거로 읽고, summary는 한국어로)
 ${list}
 
 status 기준:
@@ -96,10 +97,17 @@ JSON: {"status":"","summary":"","sourceIndexes":[0]}`;
 }
 
 export async function judgeWithSearch(leg: Leg, c: TransportCandidate): Promise<Omit<VerifyResult, "legIndex" | "candidateId">> {
-  const hits = await webSearch(buildQuery(leg, c));
+  // 영어 웹 검색 + 현지어 현지 포털 검색(러시아·벨라루스는 Yandex)을 함께 근거로 사용
+  const [en, local] = await Promise.all([
+    webSearch(buildQuery(leg, c)).catch(() => [] as SearchHit[]),
+    c.localQuery ? localSearch(c.localQuery, leg.from.country).catch(() => null) : Promise.resolve(null),
+  ]);
+  const localHits = (local?.hits ?? []).slice(0, 5).map((h) => ({ ...h, title: `[${local!.label}] ${h.title}` }));
+  const hits = [...en.slice(0, 5), ...localHits].filter((h, i, a) => a.findIndex((x) => x.url === h.url) === i);
+  const searchedWith = ["영어 웹 검색", ...(local ? [`${local.label} «${local.query}»`] : [])];
   const today = new Date().toISOString().slice(0, 10);
   if (!hits.length) {
-    return { status: "unknown", summary: "검색 결과가 없어 판단하지 못했습니다.", sources: [], method: "search+ai", checkedAt: today };
+    return { status: "unknown", summary: "검색 결과가 없어 판단하지 못했습니다.", sources: [], method: "search+ai", checkedAt: today, searchedWith };
   }
   const { value } = await generateJson(judgePrompt(leg, c, hits, today), JudgeSchema, { temperature: 0.1 });
   const valid = value.sourceIndexes.filter((i) => i >= 0 && i < hits.length);
@@ -111,7 +119,7 @@ export async function judgeWithSearch(leg: Leg, c: TransportCandidate): Promise<
     status = "unknown";
     summary = "AI가 근거를 제시하지 못해 판정을 보류했습니다. " + summary;
   }
-  return { status, summary, sources, method: "search+ai", checkedAt: today, rejectedUrls: rejected.length ? rejected : undefined };
+  return { status, summary, sources, method: "search+ai", checkedAt: today, rejectedUrls: rejected.length ? rejected : undefined, searchedWith };
 }
 
 /** 실험 A용: 검색 없이 AI 기억만으로 판정 */

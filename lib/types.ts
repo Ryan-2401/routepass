@@ -46,6 +46,7 @@ export interface TransportCandidate {
   estPriceKRW?: number; // AI 추정
   borderCrossing?: boolean;
   notes?: string;
+  localQuery?: string; // 현지 포털에서 운행 여부를 찾을 현지어 검색어 (AI 작성, 코드가 문자 확인)
 }
 
 export interface Leg {
@@ -92,6 +93,7 @@ export interface CityStay {
   estDailyCostKRW?: number; // AI 추정: 1인 하루 숙박·식사·입장료 (구버전 호환)
   estLodgingPerNightKRW?: number; // AI 추정: 1박 숙소비 (1인 기준)
   estOtherPerDayKRW?: number; // AI 추정: 하루 입장료·시내교통
+  local?: { name: string; foodQuery?: string; sightQuery?: string }; // 현지어 도시 이름과 현지 포털 검색어
 }
 
 export interface GatewayInfo {
@@ -132,6 +134,7 @@ export interface VerifyResult {
   method: "knowledge-base" | "search+ai" | "none";
   checkedAt: string;
   rejectedUrls?: string[]; // AI가 검색 결과에 없는 URL을 댄 경우 (환각 차단 기록)
+  searchedWith?: string[]; // 예: ["영어 웹 검색", "Yandex · 러시아어"]
 }
 
 /* ---------- 항공 ---------- */

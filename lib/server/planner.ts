@@ -1,4 +1,5 @@
 // 여행 계획 생성: 코드가 날짜·관문·금지지역을 정하고, AI는 그 틀 안에서 일정과 이동수단 후보를 채웁니다.
+import { localInfo, looksLocal } from "@/lib/local-search";
 import "server-only";
 import { z } from "zod";
 import demoPlan from "@/data/demo/plan.json";
@@ -89,6 +90,7 @@ const AiPlanSchema = z.object({
             estPriceKRW: z.number().optional(),
             borderCrossing: z.boolean().optional(),
             notes: z.string().optional(),
+            localQuery: z.string().max(200).optional().catch(undefined),
           }),
         )
         .min(1),
@@ -104,6 +106,9 @@ const CitySchema = z.object({
   summary: z.string(),
   estLodgingPerNightKRW: z.number().min(0).optional(),
   estOtherPerDayKRW: z.number().min(0).optional(),
+  localName: z.string().max(80).optional().catch(undefined),
+  localFoodQuery: z.string().max(200).optional().catch(undefined),
+  localSightQuery: z.string().max(200).optional().catch(undefined),
   days: z.array(z.object({ date: z.string(), theme: z.string(), intro: cut(300).optional(), area: cut(60).optional(), items: z.array(DayItemSchema).min(1) })),
 });
 
@@ -158,11 +163,18 @@ ${travelerLine(req)}
 - summary는 이 도시 일정의 흐름을 한국어 1~2문장으로.
 - estLodgingPerNightKRW: 이 도시에서 위 숙소 등급으로 1박 숙소비(1인 기준, 원) 추정.
 - estOtherPerDayKRW: 하루 입장료·시내교통 합계(1인, 원) 추정. 식비와 숙소비, 도시 간 이동비는 빼세요.
+- 현지 검색용 (그 나라 사람이 자기 나라 포털에 칠 법한 말, ${localLang(s.place.country)}로. 한국어·영어 번역투 금지):
+  localName = 현지어 도시 이름, localFoodQuery = "현지인이 자주 가는 맛집" 검색어, localSightQuery = "꼭 가볼 만한 곳·현지 추천 명소" 검색어
 - 식사는 1끼 식비 상한에 맞는 수준으로 고르세요.
-JSON: {"summary":"","estLodgingPerNightKRW":0,"estOtherPerDayKRW":0,"days":[{"date":"YYYY-MM-DD","theme":"","area":"","intro":"","items":[{"slot":"오전","time":"09:30","durationMin":120,"title":"","kind":"sight","placeEn":"","desc":"","tips":[""],"costKRW":0,"closedDays":[],"moveNext":"","note":""}]}]}`;
+JSON: {"summary":"","estLodgingPerNightKRW":0,"estOtherPerDayKRW":0,"localName":"","localFoodQuery":"","localSightQuery":"","days":[{"date":"YYYY-MM-DD","theme":"","area":"","intro":"","items":[{"slot":"오전","time":"09:30","durationMin":120,"title":"","kind":"sight","placeEn":"","desc":"","tips":[""],"costKRW":0,"closedDays":[],"moveNext":"","note":""}]}]}`;
 }
 
 /** 구간별 이동수단 후보와 팁만 만드는 프롬프트 */
+/** 프롬프트용: 나라의 현지 언어 이름 */
+function localLang(country: string): string {
+  return localInfo(country)?.langKo ?? "그 나라 언어";
+}
+
 function legsPrompt(req: TripRequest, legs: Leg[], hubs: string[]): string {
   const legLines = legs
     .map((l) => `leg ${l.index}: ${l.from.name}(${l.from.nameEn}) → ${l.to.name}(${l.to.nameEn}), ${l.date}, 직선거리 ${l.distanceKm}km`)
@@ -177,8 +189,9 @@ ${legLines}
 - 서울(인천)이 포함된 구간에는 반드시 mode "flight" 후보를 넣으세요. (환승지는 앱이 거리로 따로 계산하므로 hubSuggestions는 비워 두세요.)
 - 국경을 넘으면 borderCrossing: true. 운행 여부가 불확실하면 notes에 "운행 여부 확인 필요".
 - estDurationMin(분), estPriceKRW(1인 원화)는 대략적인 추정치.
+- localQuery: 서울 구간이 아니면, 이 교통편이 지금 운행하는지 출발 나라 사람이 자기 나라 포털에서 찾을 현지어 검색어(출발 도시 나라 말, 도시 이름도 현지어로. 예: 모스크바 출발 기차라면 "поезд Москва Санкт-Петербург расписание"). 서울 구간은 비우세요.
 - tips: 이 여정 전체에 필요한 실용 팁 3~5개(결제수단, 통신, 치안 등).
-JSON: {"legs":[{"index":0,"candidates":[{"mode":"flight","description":"","operatorHint":"","estDurationMin":0,"estPriceKRW":0,"borderCrossing":true,"notes":""}]}],"tips":[""]}`;
+JSON: {"legs":[{"index":0,"candidates":[{"mode":"flight","description":"","operatorHint":"","estDurationMin":0,"estPriceKRW":0,"borderCrossing":true,"notes":"","localQuery":""}]}],"tips":[""]}`;
 }
 
 function checkAiPlan(ai: AiPlan, stays: CityStay[], legs: Leg[], hubs: string[]): string[] {
@@ -333,6 +346,10 @@ export async function buildPlan(req: TripRequest): Promise<Plan & { hubSuggestio
         s.days = polishDays(r.value.days as DayPlan[], req.mealBudgetKRW);
         s.estLodgingPerNightKRW = r.value.estLodgingPerNightKRW;
         s.estOtherPerDayKRW = r.value.estOtherPerDayKRW;
+        // 코드 검사: 현지어 검색어가 그 나라 문자로 쓰였는지 (아니면 버리고 영어 검색만 사용)
+        const c = s.place.country;
+        const ok = (q?: string) => (q && looksLocal(q, c) ? q : undefined);
+        if (r.value.localName) s.local = { name: r.value.localName, foodQuery: ok(r.value.localFoodQuery), sightQuery: ok(r.value.localSightQuery) };
       } catch (e) {
         // 도시 하나가 실패해도 나머지 결과는 보여줌 (이동·출입국·항공은 그대로 계산)
         validation.push(`${s.place.name}: AI 일정 생성 실패 — ${(e as Error).message}`);
@@ -357,7 +374,12 @@ export async function buildPlan(req: TripRequest): Promise<Plan & { hubSuggestio
     if (r.fixes.length) validation.push(`이동 구간: ${r.fixes.join(" / ")}`);
     legs.forEach((l) => {
       const a = r.value.legs.find((x) => x.index === l.index)!;
-      l.candidates = withIds(l.index, a.candidates);
+      // 현지어 검색어는 그 구간 나라의 문자로 쓰였을 때만 남김 (인천 구간은 항공권 검색으로 확인하므로 제외)
+      const lc = l.from.country === "KR" ? null : l.from.country;
+      l.candidates = withIds(
+        l.index,
+        a.candidates.map((c) => ({ ...c, localQuery: lc && c.localQuery && looksLocal(c.localQuery, lc) ? c.localQuery : undefined })),
+      );
       hubSuggestions[l.index] = pickHubs(l); // 환승지는 AI가 아니라 우회 거리로 코드가 고름
     });
     tips = r.value.tips;

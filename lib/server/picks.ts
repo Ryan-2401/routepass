@@ -7,7 +7,8 @@ import OpeningHours from "opening_hours";
 import { z } from "zod";
 import { distanceKm } from "@/lib/geo";
 import { generateJson } from "@/lib/server/gemini";
-import { webSearch } from "@/lib/server/verify";
+import { localSearch } from "@/lib/server/local-search";
+import { type SearchHit, webSearch } from "@/lib/server/verify";
 import type { DayRoute, PlaceOption, Restaurant, RouteStop } from "@/lib/types";
 
 export const FOOD_CATEGORIES = ["현지 전통", "가성비", "카페·디저트", "분위기 좋은 저녁", "파인다이닝"] as const;
@@ -85,12 +86,30 @@ const SpecialSchema = z.object({
   ),
 });
 
-export async function specialPicks(p: { cityName: string; cityEn: string; kind: "youtuber" | "michelin" }): Promise<SpecialCandidate[]> {
-  const queries =
-    p.kind === "youtuber"
-      ? [`${p.cityName} 맛집 유튜버 추천`, `${p.cityName} 맛집 먹방 유튜브 다녀온 곳`, `${p.cityEn} best restaurants YouTube food vlog`]
-      : [`Michelin Guide ${p.cityEn} starred restaurants`, `${p.cityEn} Michelin star restaurant list 2026`];
-  const hits = (await Promise.all(queries.map((q) => webSearch(q).catch(() => [])))).flat();
+export type PickKind = "youtuber" | "michelin" | "local-food" | "local-sight";
+
+export async function specialPicks(p: {
+  cityName: string;
+  cityEn: string;
+  kind: PickKind;
+  localQuery?: string;
+  country?: string;
+}): Promise<{ items: SpecialCandidate[]; searched?: { label: string; query: string } }> {
+  let hits: SearchHit[];
+  let searched: { label: string; query: string } | undefined;
+  if (p.kind === "local-food" || p.kind === "local-sight") {
+    // 현지어 검색어로 그 나라 포털(러시아·벨라루스는 Yandex)에서 검색
+    if (!p.localQuery || !p.country) return { items: [] };
+    const r = await localSearch(p.localQuery, p.country);
+    hits = r.hits;
+    searched = { label: r.label, query: r.query };
+  } else {
+    const queries =
+      p.kind === "youtuber"
+        ? [`${p.cityName} 맛집 유튜버 추천`, `${p.cityName} 맛집 먹방 유튜브 다녀온 곳`, `${p.cityEn} best restaurants YouTube food vlog`]
+        : [`Michelin Guide ${p.cityEn} starred restaurants`, `${p.cityEn} Michelin star restaurant list 2026`];
+    hits = (await Promise.all(queries.map((q) => webSearch(q).catch(() => [])))).flat();
+  }
   const isYoutube = (h: { url: string }) => /(^|\.)(youtube\.com|youtu\.be)\//.test(h.url.replace(/^https?:\/\//, ""));
   const mentionsYoutube = (h: { title: string; content: string }) => /유튜브|유튜버|youtube|youtuber|먹방/i.test(`${h.title} ${h.content}`);
   const uniq = hits
@@ -98,22 +117,24 @@ export async function specialPicks(p: { cityName: string; cityEn: string; kind: 
     // 유튜버 픽은 유튜브 영상이거나 본문에 유튜브·유튜버가 언급된 글만 근거로 인정
     .filter((h) => p.kind !== "youtuber" || isYoutube(h) || mentionsYoutube(h))
     .slice(0, 10);
-  if (!uniq.length) return [];
+  if (!uniq.length) return { items: [], searched };
   const list = uniq.map((h, i) => `[${i}] ${h.title}\nURL: ${h.url}\n내용: ${h.content.slice(0, 700)}`).join("\n\n");
-  const what =
-    p.kind === "youtuber"
-      ? "유튜버(또는 유튜브 채널)가 직접 방문하거나 추천한 식당"
-      : "미슐랭 가이드에 오른 식당(별 개수나 빕 구르망 여부를 by에 적기, 예: \"미슐랭 1스타\")";
+  const what = {
+    youtuber: "유튜버(또는 유튜브 채널)가 직접 방문하거나 추천한 식당",
+    michelin: "미슐랭 가이드에 오른 식당(별 개수나 빕 구르망 여부를 by에 적기, 예: \"미슐랭 1스타\")",
+    "local-food": "현지인이 자주 가거나 현지 매체·주민이 추천한 식당·카페(체인점 제외). by에는 근거 사이트·매체 이름(예: \"Яндекс Путешествия\", \"Le Figaro\")",
+    "local-sight": "현지 매체·주민이 추천한 명소·볼거리(식당·호텔·투어 상품 제외). by에는 근거 사이트·매체 이름",
+  }[p.kind];
   const prompt = `아래 검색 결과에서 ${p.cityName}(${p.cityEn})에 있는 ${what}만 뽑으세요. 최대 8곳.
 규칙: 검색 결과 본문에 이름과 추천 사실이 실제로 적힌 곳만. sourceIndex는 근거가 된 검색 결과 번호. 다른 도시 식당, 추측, 기억은 금지.
-name은 한국어 표기(없으면 원어), searchName은 지도에서 찾을 현지 원어 이름, hoursText는 본문에 영업시간이 있을 때만.
+name은 한국어 표기(현지어 이름을 한국어로 옮긴 것), searchName은 지도에서 찾을 현지 원어 이름(본문에 적힌 철자 그대로), hoursText는 본문에 영업시간이 있을 때만.
 ${p.kind === "youtuber" ? "by에는 본문이나 제목에 적힌 유튜버·채널 이름을 그대로 쓰세요. 이름이 없으면 그 식당은 빼세요(단, 근거가 유튜브 영상 자체라면 by를 \"유튜브 영상\"으로). 블로그·게시판 글쓴이 본인의 후기는 유튜버 추천이 아니므로 빼세요." : ""}
 [검색 결과]
 ${list}
 JSON: {"items":[{"name":"","searchName":"","by":"","hoursText":"","sourceIndex":0}]}`;
   const { value } = await generateJson(prompt, SpecialSchema, { temperature: 0.1 });
   const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  return value.items
+  const items = value.items
     .filter((x) => x.sourceIndex >= 0 && x.sourceIndex < uniq.length)
     .filter((x) => {
       const src = uniq[x.sourceIndex];
@@ -132,6 +153,7 @@ JSON: {"items":[{"name":"","searchName":"","by":"","hoursText":"","sourceIndex":
       hoursText: x.hoursText || undefined,
       source: { title: uniq[x.sourceIndex].title, url: uniq[x.sourceIndex].url },
     }));
+  return { items, searched };
 }
 
 /* ---------- 3. 고른 곳으로 동선 다시 짜기 ---------- */
